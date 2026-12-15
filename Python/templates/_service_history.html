@@ -76,7 +76,7 @@
             <div class="history-chart-footer">
                 <div class="history-chart-legend" aria-label="Kategorien der Historieneinträge">
                     {% for category in serviceCategories %}
-                        <span class="history-chart-legend-item"><span class="history-chart-legend-symbol history-category-{{ category.value }}" aria-hidden="true">{{ category.symbol }}</span>{{ category.label }}</span>
+                        <span class="history-chart-legend-item"><span class="history-chart-legend-symbol history-category-{{ category.value }}" aria-hidden="true">{{ category.symbol|categoryIcon }}</span>{{ category.label }}</span>
                     {% endfor %}
                     {% if historyProjection %}
                         <span class="history-chart-legend-item"><span class="history-chart-projection-key" aria-hidden="true"></span>Schätzung bis heute</span>
@@ -124,7 +124,7 @@
                         <div class="history-tags" aria-label="Kategorien">
                             {% for category in serviceCategories %}
                                 {% if category.value in entry.categories %}
-                                    <span class="badge history-category-{{ category.value }}"><span aria-hidden="true">{{ category.symbol }}</span> {{ category.label }}</span>
+                                    <span class="badge history-category-{{ category.value }}"><span aria-hidden="true">{{ category.symbol|categoryIcon }}</span> {{ category.label }}</span>
                                 {% endif %}
                             {% endfor %}
                         </div>

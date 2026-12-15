@@ -5,6 +5,8 @@
     'car': 'M3 13l2-6h14l2 6v5H3zM3 13h18M7 18v2M17 18v2',
     'clip': 'M9 3h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h6',
     'users': 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+    'grid': 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
+    'clock': 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
     'search': 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
 } -%}
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ paths[name] }}"/></svg>
@@ -37,14 +39,19 @@
     </script>
     <style>
         :root {
-            --bg: #f4f6f8;
+            --bg: #f6f6f7;
             --surface: #ffffff;
-            --surface-soft: #f8fafc;
-            --text: #17202a;
-            --muted: #667085;
-            --line: #e4e7ec;
-            --primary: #155eef;
-            --primary-dark: #004eeb;
+            --surface-soft: #f1f1f2;
+            --text: #18181b;
+            --muted: #6e6e76;
+            --line: #e6e6e8;
+            --primary: #f52d14;
+            --primary-dark: #dc2410;
+            --primary-ink: #c21f0a;
+            --ring: rgba(245, 45, 20, .22);
+            --side: #ededef;
+            --side-text: #4a4a52;
+            --side-mute: #8e8e96;
             --success: #067647;
             --success-soft: #ecfdf3;
             --success-border: #abefc6;
@@ -57,19 +64,19 @@
             --info-soft: #eff8ff;
             --info-border: #b2ddff;
             --info-text: #175cd3;
-            --accent-soft: #f5f9ff;
-            --accent-soft-border: #84adff;
-            --accent-soft-text: #1849a9;
+            --accent-soft: #ffefeb;
+            --accent-soft-border: #ffc9be;
+            --accent-soft-text: #c21f0a;
             --field-bg: #ffffff;
-            --field-border: #d0d5dd;
-            --badge-neutral-bg: #f2f4f7;
-            --badge-neutral-text: #475467;
-            --hover-border: #b2ccff;
-            --empty-border: #cfd4dc;
+            --field-border: #d6d6da;
+            --badge-neutral-bg: #f1f1f2;
+            --badge-neutral-text: #6e6e76;
+            --hover-border: #ffc9be;
+            --empty-border: #d6d6da;
             --overlay: rgba(16, 24, 40, .48);
-            --chart-grid: #e7ecf3;
-            --shadow: 0 12px 32px rgba(16, 24, 40, .08);
-            --radius: 14px;
+            --chart-grid: #e6e6e8;
+            --shadow: 0 0 0 1px rgba(0,0,0,.08), 0 12px 32px -4px rgba(0,0,0,.16);
+            --radius: 12px;
             color-scheme: light;
         }
         :root[data-theme="dark"] {
@@ -79,8 +86,13 @@
             --text: #e7eaf0;
             --muted: #93a1b6;
             --line: #283243;
-            --primary: #4c8dff;
-            --primary-dark: #2f6fe0;
+            --primary: #ff5a43;
+            --primary-dark: #e84630;
+            --primary-ink: #ff8a78;
+            --ring: rgba(255, 90, 67, .3);
+            --side: #0f1520;
+            --side-text: #b6c2d4;
+            --side-mute: #6b7c93;
             --success: #3ed690;
             --success-soft: rgba(62, 214, 144, .13);
             --success-border: rgba(62, 214, 144, .35);
@@ -90,17 +102,17 @@
             --danger: #f77b6b;
             --danger-soft: rgba(247, 123, 107, .14);
             --danger-border: rgba(247, 123, 107, .38);
-            --info-soft: rgba(76, 141, 255, .14);
-            --info-border: rgba(76, 141, 255, .38);
-            --info-text: #83b2ff;
-            --accent-soft: rgba(76, 141, 255, .14);
-            --accent-soft-border: #3f6fd6;
-            --accent-soft-text: #9dc0ff;
+            --info-soft: rgba(255, 90, 67, .12);
+            --info-border: rgba(255, 90, 67, .35);
+            --info-text: #ff8a78;
+            --accent-soft: rgba(255, 90, 67, .12);
+            --accent-soft-border: #c9402d;
+            --accent-soft-text: #ff8a78;
             --field-bg: #0f1520;
             --field-border: #323d51;
             --badge-neutral-bg: rgba(231, 234, 240, .1);
             --badge-neutral-text: #c2cbdb;
-            --hover-border: #3f6fd6;
+            --hover-border: #c9402d;
             --empty-border: #323d51;
             --overlay: rgba(2, 5, 10, .64);
             --chart-grid: #283243;
@@ -116,8 +128,10 @@
             font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
             transition: background-color .15s ease, color .15s ease;
         }
-        a { color: var(--primary); text-decoration: none; }
+        a { color: var(--primary-ink); text-decoration: none; }
         a:hover { text-decoration: underline; }
+        :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        td, th, .stat-value { font-variant-numeric: tabular-nums; }
         h1, h2, h3 { margin-top: 0; line-height: 1.2; }
         h1 { font-size: 1.4rem; }
         h2 { font-size: 1.25rem; }
@@ -172,8 +186,9 @@
             display: flex;
             flex-direction: column;
             overflow: auto;
-            background: #0f1b2d;
-            color: #b6c2d4;
+            background: var(--side);
+            color: var(--side-text);
+            box-shadow: 1px 0 0 var(--line);
         }
         .side a {
             display: flex;
@@ -182,17 +197,21 @@
             margin: 1px 8px;
             padding: 8px 10px;
             border-radius: 8px;
-            color: #b6c2d4;
+            color: var(--side-text);
             font-weight: 600;
+            transition: background-color .15s ease, color .15s ease;
         }
-        .side a:hover { background: rgba(255, 255, 255, .07); color: #fff; text-decoration: none; }
-        .side a.active { background: var(--primary); color: #fff; }
-        .side a.brand { height: 52px; margin: 0; padding: 0 18px; border-radius: 0; color: #fff; font-size: 1.05rem; font-weight: 750; flex: none; }
-        .side a.brand:hover { background: none; }
-        .side h4 { margin: 16px 18px 6px; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: #6b7c93; }
-        .side-user { margin-top: auto; padding: 12px 18px; border-top: 1px solid rgba(255, 255, 255, .08); font-size: .85rem; }
-        .side-user b { display: block; color: #fff; }
-        .side-user a { display: inline; margin: 0; padding: 0; color: #7aa7ff; }
+        .side a:hover { background: rgba(128, 128, 128, .12); color: var(--text); text-decoration: none; }
+        .side a.active { background: rgba(128, 128, 128, .18); color: var(--text); }
+        .side a.active .icon { color: var(--primary); }
+        .side a.brand .icon { width: 28px; height: 28px; padding: 6px; background: var(--primary); border-radius: 8px; stroke: #fff; }
+        .side a.brand { height: 52px; margin: 0; padding: 0 16px; border-radius: 0; color: var(--text); font-size: 1.05rem; font-weight: 750; flex: none; }
+        .side a.brand:hover, .side a.brand:active { background: none; }
+        .side .cnt { margin-left: auto; padding: 1px 7px; border-radius: 99px; background: rgba(128, 128, 128, .18); font-size: .7rem; }
+        .side h4 { margin: 16px 18px 6px; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--side-mute); }
+        .side-user { margin-top: auto; padding: 12px 18px; border-top: 1px solid var(--line); font-size: .85rem; }
+        .side-user b { display: block; color: var(--text); }
+        .side-user a { display: inline; margin: 0; padding: 0; color: var(--primary-ink); }
         .side-user a:hover { background: none; }
         .icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
         .top {
@@ -290,7 +309,6 @@
             background: var(--surface);
             border: 1px solid var(--line);
             border-radius: var(--radius);
-            box-shadow: var(--shadow);
             padding: 22px;
         }
         .card + .card { margin-top: 18px; }
@@ -339,17 +357,19 @@
             align-items: center;
             justify-content: center;
             border: 1px solid transparent;
-            border-radius: 9px;
+            border-radius: 8px;
             padding: 8px 14px;
             background: var(--surface);
             color: var(--text);
             cursor: pointer;
             font: inherit;
-            font-weight: 700;
+            font-weight: 650;
+            transition: background-color .15s ease, transform .12s ease;
             text-decoration: none;
             white-space: nowrap;
         }
         .btn:hover { text-decoration: none; filter: brightness(.97); }
+        .btn:active { transform: scale(.97); }
         .btn-primary { background: var(--primary); color: white; }
         .btn-primary:hover { background: var(--primary-dark); }
         .btn-secondary { border-color: var(--line); background: var(--surface); }
@@ -377,7 +397,7 @@
         }
         textarea { min-height: 110px; resize: vertical; }
         input:focus, textarea:focus, select:focus {
-            outline: 3px solid rgba(21, 94, 239, .13);
+            outline: 3px solid var(--ring);
             border-color: var(--primary);
         }
         .checkbox-list {
@@ -415,9 +435,9 @@
             color: var(--muted);
             font-weight: 700;
         }
-        .tab.active { border-bottom-color: var(--primary); color: var(--primary); }
+        .tab.active { border-bottom-color: var(--primary); color: var(--text); }
         .tab:hover { text-decoration: none; color: var(--text); }
-        .tab.active:hover { color: var(--primary); }
+        .tab.active:hover { color: var(--text); }
 
         /* Kennzahlenleiste, Werkzeugleiste, Tabellenkarten */
         .strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
@@ -455,7 +475,7 @@
             border-radius: 14px;
             background: var(--surface);
             color: var(--text);
-            box-shadow: 0 24px 80px rgba(16, 24, 40, .3);
+            box-shadow: var(--shadow);
         }
         dialog.modal[open] { display: flex; flex-direction: column; }
         dialog.modal::backdrop { background: var(--overlay); }
@@ -465,6 +485,26 @@
         .modal-body { padding: 16px 18px; overflow: auto; min-height: 0; }
         .modal-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
         .modal-foot .spacer { flex: 1; }
+        .clock-list { display: grid; gap: 4px; max-height: 190px; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
+        .clock-item { display: flex; align-items: center; gap: 10px; margin: 0; padding: 7px 10px; border-radius: 8px; font-weight: 400; cursor: pointer; }
+        .clock-item:hover, .clock-item:has(input:checked) { background: var(--surface-soft); }
+        .clock-item:has(input:checked) { box-shadow: inset 3px 0 var(--primary); }
+        .clock-item input { width: auto; margin: 0; accent-color: var(--primary); }
+        .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+        .chip.on { cursor: pointer; }
+        button.chip { cursor: pointer; font: inherit; font-weight: 650; }
+        .live { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 99px; background: var(--surface-soft); color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .live:hover { text-decoration: none; }
+        .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); animation: blink 1.4s ease-in-out infinite; }
+        @keyframes blink { 50% { opacity: .25; } }
+        .dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 14px; grid-template-rows: minmax(0, 1fr); }
+        .dash-grid > .card { overflow: auto; min-height: 0; }
+        .quick-actions { display: grid; gap: 8px; margin-top: 10px; }
+        .clock-screen { padding: 14px 16px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--line); display: grid; gap: 4px; }
+        .clock-title { font-size: 1.15rem; font-weight: 700; }
+        .clock-time { font-size: 2.2rem; font-weight: 700; font-variant-numeric: tabular-nums; margin: 6px 0 10px; }
+        .clock-sep { margin: 16px 0 10px; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+        @media (prefers-reduced-motion: reduce) { .live i { animation: none; } }
         .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
         .badge {
@@ -561,6 +601,7 @@
             .top { padding: 8px 14px; }
             body.shell main.page { overflow: visible; }
             body.shell main.page > .fill { flex: none; }
+            .dash-grid { grid-template-columns: 1fr; grid-template-rows: none; }
             .strip, .strip.strip-filter, .strip.strip-3 { grid-template-columns: 1fr 1fr; }
             .page-body-grid { grid-template-columns: 1fr; grid-template-rows: none; }
         }
@@ -584,7 +625,11 @@
 {% if session.get("userId") %}
 <div class="app">
 <aside class="side">
-    <a class="brand" href="{{ url_for('index') }}">{{ icon('wrench') }} Vehicle Manager</a>
+    <a class="brand" href="{{ url_for('dashboard') }}">{{ icon('wrench') }} Vehicle Manager</a>
+    <h4>Übersicht</h4>
+    <a href="{{ url_for('dashboard') }}" class="{{ 'active' if request.endpoint == 'dashboard' else '' }}">
+        {{ icon('grid') }} Dashboard
+    </a>
     <h4>Stammdaten</h4>
     <a href="{{ url_for('index') }}"
        class="{{ 'active' if request.endpoint in ['index', 'vehicle', 'addVehicle', 'editVehicle', 'addServiceHistory', 'editServiceHistory', 'addFuelEntry', 'editFuelEntry'] else '' }}">
@@ -613,6 +658,12 @@
         <div class="search-hits" id="quick-search-hits" hidden></div>
     </div>
     <span class="top-spacer"></span>
+    {% if currentUser and currentUser.canModifyVehicles %}
+        {% if myClock %}
+            <a class="live" href="{{ url_for('order', orderId=myClock.order_id) }}" title="Laufender Timer: {{ myClock.order.title }}"><i></i><span data-clock-start="{{ myClock.startedAt.isoformat() }}"></span></a>
+        {% endif %}
+        <button type="button" class="btn btn-secondary btn-sm" data-modal-open="clock-dialog">{{ icon('clock') }}&nbsp;Stempeluhr</button>
+    {% endif %}
     <button type="button" class="theme-toggle" data-theme-toggle aria-label="Farbschema wechseln" title="Farbschema wechseln">
         {{ themeIcons() }}
     </button>
@@ -633,8 +684,59 @@
     {% block content %}{% endblock %}
 </main>
 {% if session.get("userId") %}</div>{% endif %}
+{% if session.get("userId") and currentUser and currentUser.canModifyVehicles %}
+<dialog class="modal" id="clock-dialog">
+    <div class="modal-head"><h2>Stempeluhr</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
+    <div class="modal-body">
+        {% if myClock %}
+        <div class="clock-screen">
+            <div class="muted">Gestempelt seit {{ myClock.startedAt.strftime('%H:%M') }}</div>
+            <div class="clock-title">{{ myClock.order.title }}</div>
+            <div class="muted">{{ myClock.description or 'Arbeitszeit' }}</div>
+            <div class="clock-time" data-clock-start="{{ myClock.startedAt.isoformat() }}"></div>
+            <form method="post" action="{{ url_for('clockStop') }}"><button class="btn btn-danger" style="width:100%">Abstempeln</button></form>
+        </div>
+        <h4 class="clock-sep">Wechseln auf anderen Auftrag</h4>
+        {% endif %}
+        <form method="post" action="{{ url_for('clockStart') }}">
+            <div class="field"><label for="clock-search">1 · Auftrag</label>
+                <input id="clock-search" type="search" autocomplete="off" placeholder="Titel, Kennzeichen, FIN, Auftragsnr. …">
+                <div class="clock-list" id="clock-list">
+                {% for item in clockOrders %}
+                    <label class="clock-item" data-text="{{ (item.id|string ~ ' ' ~ item.title ~ ' ' ~ (item.vehicle.displayName or '') ~ ' ' ~ (item.vehicle.licensePlate or '') ~ ' ' ~ (item.vehicle.vin or ''))|lower }}">
+                        <input type="radio" name="orderId" value="{{ item.id }}" required>
+                        <span><b>{{ item.title }}</b><br><span class="muted">{{ item.vehicle.displayName }}{% if item.vehicle.licensePlate %} · {{ item.vehicle.licensePlate }}{% endif %} · Auftrag {{ item.id }}</span></span>
+                    </label>
+                {% else %}<div class="empty">Keine offenen Aufträge.</div>{% endfor %}
+                </div></div>
+            <div class="field"><label for="clock-desc">2 · Tätigkeit</label>
+                <div class="chips">{% for act in ['Diagnose', 'Montage', 'Ausbau', 'Prüfung', 'Reinigung', 'Sonstiges'] %}<button type="button" class="chip" data-clock-act="{{ act }}">{{ act }}</button>{% endfor %}</div>
+                <input id="clock-desc" name="description" maxlength="200" placeholder="oder eigene Tätigkeit eingeben"></div>
+            <button class="btn btn-primary" style="width:100%" {% if not clockOrders %}disabled{% endif %}>{{ 'Wechseln' if myClock else 'Anstempeln' }}</button>
+        </form>
+    </div>
+</dialog>
+{% endif %}
 <script>
 (() => {
+    const pad = n => String(n).padStart(2, "0");
+    const tick = () => document.querySelectorAll("[data-clock-start]").forEach(el => {
+        const t = Math.max(0, Math.floor((Date.now() - new Date(el.dataset.clockStart)) / 1000));
+        el.textContent = `${pad(Math.floor(t / 3600))}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}`;
+    });
+    tick(); setInterval(tick, 1000);
+    const clockSearch = document.getElementById("clock-search");
+    clockSearch?.addEventListener("input", () => {
+        const term = clockSearch.value.trim().toLowerCase();
+        for (const item of document.querySelectorAll(".clock-item")) item.hidden = term && !item.dataset.text.includes(term);
+    });
+    document.addEventListener("click", event => {
+        const chip = event.target.closest("[data-clock-act]");
+        if (!chip) return;
+        const field = document.getElementById("clock-desc");
+        field.value = field.value === chip.dataset.clockAct ? "" : chip.dataset.clockAct;
+        document.querySelectorAll("[data-clock-act]").forEach(c => c.classList.toggle("on", c.dataset.clockAct === field.value));
+    });
     document.addEventListener("click", event => {
         const opener = event.target.closest("[data-modal-open]");
         if (opener) { document.getElementById(opener.dataset.modalOpen)?.showModal(); return; }

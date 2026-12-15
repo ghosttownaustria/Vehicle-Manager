@@ -13,7 +13,7 @@
 .fuel-table-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; }
 .fuel-table-heading h3, .fuel-table-heading .hint { margin: 0; }
 .fuel-table-wrap { border: 1px solid var(--line); border-radius: 11px; max-width: 100%; }
-.fuel-table-wrap:focus-visible { outline: 3px solid rgba(21, 94, 239, .3); outline-offset: 3px; }
+.fuel-table-wrap:focus-visible { outline: 3px solid rgba(245, 45, 20, .3); outline-offset: 3px; }
 .fuel-table { min-width: 1020px; font-size: .82rem; font-variant-numeric: tabular-nums; }
 .fuel-table thead th { background: var(--surface-soft); font-size: .74rem; text-transform: none; letter-spacing: 0; white-space: nowrap; }
 .fuel-table thead th span { display: block; font-size: .7rem; font-weight: 500; }
@@ -33,7 +33,7 @@
 .fuel-delete { color: var(--danger); }
 .fuel-explanation { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 .fuel-explanation summary { font-weight: 650; font-size: .87rem; cursor: pointer; }
-.fuel-explanation summary:focus-visible { outline: 3px solid rgba(21, 94, 239, .3); outline-offset: 4px; border-radius: 3px; }
+.fuel-explanation summary:focus-visible { outline: 3px solid rgba(245, 45, 20, .3); outline-offset: 4px; border-radius: 3px; }
 .fuel-explanation > div { max-width: 900px; color: var(--muted); font-size: .83rem; line-height: 1.65; }
 .fuel-explanation p { margin: 12px 0 0; }
 .fuel-empty strong { display: block; color: var(--text); margin-bottom: 8px; }

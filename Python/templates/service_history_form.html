@@ -45,7 +45,7 @@
                 {% for category in serviceCategories %}
                     <label class="checkbox-item history-choice">
                         <input type="checkbox" name="categories" value="{{ category.value }}" {{ 'checked' if category.value in formValues.categories else '' }}>
-                        <span class="history-choice-symbol history-category-{{ category.value }}" aria-hidden="true">{{ category.symbol }}</span>
+                        <span class="history-choice-symbol history-category-{{ category.value }}" aria-hidden="true">{{ category.symbol|categoryIcon }}</span>
                         <span>{{ category.label }}</span>
                     </label>
                 {% endfor %}

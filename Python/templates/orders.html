@@ -4,6 +4,9 @@
 {% block content %}
 <div class="page-header">
     <h1>Aufträge</h1>
+    {% if currentUser.canModifyVehicles %}
+        <div class="actions"><button type="button" class="btn btn-primary" data-modal-open="new-order-dialog">Auftrag anlegen</button></div>
+    {% endif %}
 </div>
 
 <div class="tabs">
@@ -35,4 +38,5 @@
         <div class="empty">Keine {{ 'geschlossenen' if showClosed else 'offenen' }} Aufträge vorhanden.</div>
     {% endif %}
 </div>
+{% include "_new_order_dialog.html" %}
 {% endblock %}

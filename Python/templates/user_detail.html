@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% from "_vehicle_name.html" import vehicleName %}
+{% block title %}{{ viewedUser.displayName }} · Vehicle Manager{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vehicle_tabs.css') }}">
+<script src="{{ url_for('static', filename='vehicle_tabs.js') }}" defer></script>
+{% endblock %}
+{% block mainclass %} locked{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ viewedUser.displayName }} <span class="badge badge-closed">{{ viewedUser.roleLabel }}</span></h1>
+        <p>{{ [viewedUser.email, viewedUser.phone, viewedUser.city]|select|join(' · ') }}</p>
+    </div>
+    <div class="actions">
+        <a class="btn btn-secondary" href="{{ url_for('users', edit=viewedUser.id) }}">Bearbeiten</a>
+        {% if viewedUser.role == 'customer' %}<a class="btn btn-primary" href="{{ url_for('addVehicle') }}">Neues Fahrzeug</a>{% endif %}
+    </div>
+</div>
+
+{% if vehicles %}
+<div class="strip">
+    <div class="stat"><div class="stat-label">Einnahmen</div><div class="stat-value">{{ totalIncome|currency }} €</div></div>
+    <div class="stat"><div class="stat-label">EK</div><div class="stat-value">{{ totalCost|currency }} €</div></div>
+    <div class="stat"><div class="stat-label">Ergebnis</div><div class="stat-value {{ 'positive' if result >= 0 else 'negative' }}">{{ result|currency }} €</div></div>
+    <div class="stat"><div class="stat-label">Arbeitszeit</div><div class="stat-value">{{ totalHours|currency }} h</div></div>
+</div>
+{% endif %}
+
+<div class="vehicle-tabs fill" data-vehicle-tabs>
+    <div class="tabs vehicle-tab-bar" role="tablist" aria-label="Benutzerbereiche">
+        <button type="button" class="tab active" role="tab" id="tab-button-vehicles" aria-controls="user-vehicles" aria-selected="true" data-tab-button="vehicles">Fahrzeuge ({{ vehicles|length }})</button>
+        <button type="button" class="tab" role="tab" id="tab-button-orders" aria-controls="user-orders" aria-selected="false" tabindex="-1" data-tab-button="orders">Aufträge ({{ orders|length }})</button>
+        <button type="button" class="tab" role="tab" id="tab-button-data" aria-controls="user-data" aria-selected="false" tabindex="-1" data-tab-button="data">Stammdaten</button>
+    </div>
+
+    <div class="tab-panel" id="user-vehicles" role="tabpanel" aria-labelledby="tab-button-vehicles" data-tab-panel="vehicles" data-panel-flex>
+        <div class="card tablecard fill">
+        {% if vehicles %}
+            <table>
+                <thead><tr><th>Fahrzeug</th><th>Kennzeichen</th><th>FIN/VIN</th><th>Offene Aufträge</th></tr></thead>
+                <tbody>
+                {% for vehicle in vehicles %}
+                    {% set open_count = vehicle.orders|selectattr('isClosed', 'equalto', false)|list|length %}
+                    <tr data-href="{{ url_for('vehicle', vehicleId=vehicle.id) }}">
+                        <td><a class="list-title" href="{{ url_for('vehicle', vehicleId=vehicle.id) }}">{{ vehicleName(vehicle, 'list') }}</a></td>
+                        <td>{{ vehicle.licensePlate or '–' }}</td>
+                        <td>{{ vehicle.vin or '–' }}</td>
+                        <td><span class="badge {{ 'badge-open' if open_count else 'badge-closed' }}">{{ open_count }} offen</span></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        {% else %}<div class="empty">Dem Benutzer sind keine Fahrzeuge zugeordnet.</div>{% endif %}
+        </div>
+    </div>
+
+    <div class="tab-panel" id="user-orders" role="tabpanel" aria-labelledby="tab-button-orders" data-tab-panel="orders" hidden data-panel-flex>
+        <div class="card tablecard fill">
+        {% if orders %}
+            <table>
+                <thead><tr><th>Auftrag</th><th>Fahrzeug</th><th>Angelegt</th><th>Status</th></tr></thead>
+                <tbody>
+                {% for order in orders %}
+                    <tr data-href="{{ url_for('order', orderId=order.id) }}">
+                        <td><a class="list-title" href="{{ url_for('order', orderId=order.id) }}">{{ order.title }}</a></td>
+                        <td>{{ vehicleName(order.vehicle) }}</td>
+                        <td>{{ order.date|dateTime }}</td>
+                        <td><span class="badge {{ 'badge-closed' if order.isClosed else 'badge-open' }}">{{ 'Geschlossen' if order.isClosed else 'Offen' }}</span></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        {% else %}<div class="empty">Keine Aufträge vorhanden.</div>{% endif %}
+        </div>
+    </div>
+
+    <div class="tab-panel" id="user-data" role="tabpanel" aria-labelledby="tab-button-data" data-tab-panel="data" hidden>
+        <div class="card"><div class="details">
+            <div class="detail"><span class="detail-label">Name</span><span class="detail-value">{{ viewedUser.displayName }}</span></div>
+            <div class="detail"><span class="detail-label">Rolle</span><span class="detail-value">{{ viewedUser.roleLabel }}</span></div>
+            <div class="detail"><span class="detail-label">E-Mail</span><span class="detail-value">{{ viewedUser.email }}</span></div>
+            <div class="detail"><span class="detail-label">Telefon</span><span class="detail-value">{{ viewedUser.phone or '–' }}</span></div>
+            <div class="detail"><span class="detail-label">Ort</span><span class="detail-value">{{ viewedUser.city or '–' }}</span></div>
+        </div></div>
+    </div>
+</div>
+{% endblock %}

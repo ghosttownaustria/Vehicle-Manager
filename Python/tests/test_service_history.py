@@ -287,7 +287,7 @@ class ServiceHistoryTests(unittest.TestCase):
                 self.assertRegex(
                     html,
                     r'history-chart-legend-symbol history-category-purchase"[^>]*>'
-                    r'[^<]*</span>Fahrzeugkauf</span>',
+                    r'.*?</span>Fahrzeugkauf</span>',
                 )
                 self.assertIn('class="badge history-category-purchase">Fahrzeugkauf</span>', html)
 

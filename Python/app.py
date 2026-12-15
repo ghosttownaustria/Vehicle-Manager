@@ -17,6 +17,7 @@ from flask import (
     url_for,
 )
 from flask_sqlalchemy import SQLAlchemy
+from markupsafe import Markup
 from brandLogos import brandLogoUrl
 from historyProjection import projectMileage
 from inspectionSchedule import buildInspectionStatus
@@ -95,12 +96,13 @@ VAT_RATE_PERCENT = 20
 
 
 SERVICE_CATEGORIES = [
-    {"value": "service", "label": "Service", "symbol": "⚙"},
-    {"value": "repair", "label": "Reparatur", "symbol": "🔧"},
-    {"value": "tires", "label": "Reifenwechsel", "symbol": "◉"},
-    {"value": "inspection", "label": "§57a / Pickerl", "symbol": "§"},
-    {"value": "purchase", "label": "Fahrzeugkauf", "symbol": "🔑"},
-    {"value": "other", "label": "Sonstiges", "symbol": "•"},
+    # "symbol" is the path data of a 24x24 stroke icon
+    {"value": "service", "label": "Service", "symbol": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"},
+    {"value": "repair", "label": "Reparatur", "symbol": "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"},
+    {"value": "tires", "label": "Reifenwechsel", "symbol": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"},
+    {"value": "inspection", "label": "§57a / Pickerl", "symbol": "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4"},
+    {"value": "purchase", "label": "Fahrzeugkauf", "symbol": "M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01"},
+    {"value": "other", "label": "Sonstiges", "symbol": "M5 12h.01M12 12h.01M19 12h.01"},
 ]
 STANDARD_WORK_OPTIONS = [
     # Motor / Service
@@ -218,6 +220,8 @@ class User(db.Model):
     passwordHash = db.Column(db.String(200), nullable=False)
     isAdmin = db.Column(db.Boolean, nullable=False, default=False)
     role = db.Column(db.String(20), nullable=False, default=ROLE_CUSTOMER)
+    phone = db.Column(db.String(50))
+    city = db.Column(db.String(100))
 
     @property
     def displayName(self):
@@ -326,6 +330,12 @@ class Order(db.Model):
     )
     incomes = db.relationship(
         "Income",
+        backref="order",
+        lazy=True,
+        cascade="all, delete-orphan",
+    )
+    clocks = db.relationship(
+        "TimeClock",
         backref="order",
         lazy=True,
         cascade="all, delete-orphan",
@@ -615,6 +625,17 @@ class WorkTime(db.Model):
     order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False)
 
 
+class TimeClock(db.Model):
+    """A running stopwatch of one user on one order (one per user)."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, unique=True)
+    order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False)
+    startedAt = db.Column(db.DateTime, nullable=False, default=datetime.now)
+    description = db.Column(db.String(200))
+    user = db.relationship("User")
+
+
 class Income(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     description = db.Column(db.String(200))
@@ -712,6 +733,11 @@ def initializeDatabase():
                 'ALTER TABLE "user" '
                 'ADD COLUMN "isAdmin" BOOLEAN NOT NULL DEFAULT 0'
             )
+        for contactColumn, size in (("phone", 50), ("city", 100)):
+            if contactColumn not in userColumns:
+                migrations.append(
+                    f'ALTER TABLE "user" ADD COLUMN "{contactColumn}" VARCHAR({size})'
+                )
         if "role" not in userColumns:
             roleColumnWasMissing = True
             migrations.append(
@@ -788,6 +814,38 @@ def parseFormInteger(value):
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def normalizePhone(value):
+    """Return a phone number as "+43 660 1234567"; empty input gives None.
+
+    Accepts +43 / 0043 / national 0 prefixes with or without spaces, dashes, slashes
+    or brackets. Raises ValueError for anything that is not a plausible number.
+    """
+    raw = (value or "").strip()
+    if not raw:
+        return None
+    if re.search(r"[^\d\s+()/.-]", raw) or raw.count("+") > raw[:1].count("+"):
+        raise ValueError(raw)
+    digits = re.sub(r"\D", "", raw)
+    if raw.startswith("+"):
+        pass
+    elif digits.startswith("00"):
+        digits = digits[2:]
+    elif digits.startswith("0"):
+        digits = "43" + digits[1:]  # national number: Austria is the default
+    else:
+        raise ValueError(raw)
+    if not 8 <= len(digits) <= 15 or digits.startswith("0"):
+        raise ValueError(raw)
+    # shortcut: Austrian numbers get area/mobile code grouping (Vienna 1 digit,
+    # else 3); other countries get a 2-digit country code and one block. Upgrade
+    # to the phonenumbers package if more countries need exact grouping.
+    if digits.startswith("43"):
+        rest = digits[2:]
+        area = 1 if rest.startswith("1") else 3
+        return f"+43 {rest[:area]} {rest[area:]}"
+    return f"+{digits[:2]} {digits[2:]}"
 
 
 def parseRole(value, fallback=ROLE_CUSTOMER):
@@ -1156,6 +1214,11 @@ def currencyFilter(value):
     return f"{(value or 0):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+@app.template_filter("categoryIcon")
+def categoryIconFilter(path):
+    return Markup(f'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="{path}"/></svg>')
+
+
 @app.template_filter("dateTime")
 def dateTimeFilter(value):
     return value.strftime("%d.%m.%Y %H:%M") if value else "–"
@@ -1178,6 +1241,18 @@ def userListFilter(users):
 def injectCurrentUser():
     return {
         "currentUser": currentUser(),
+        "myClock": (
+            TimeClock.query.filter_by(user_id=session["userId"]).first()
+            if session.get("userId") else None
+        ),
+        "orderVehicles": (
+            visibleVehicles()
+            if session.get("userId") and (currentUser() or User()).canModifyVehicles else []
+        ),
+        "clockOrders": (
+            visibleOrdersQuery(False).order_by(Order.date.desc()).all()
+            if session.get("userId") and (currentUser() or User()).canModifyVehicles else []
+        ),
         "roleOptions": ROLE_OPTIONS,
         "vatRatePercent": VAT_RATE_PERCENT,
     }
@@ -1193,7 +1268,7 @@ def login():
         if user and check_password_hash(user.passwordHash, password):
             session["userId"] = user.id
             flash("Erfolgreich angemeldet.", "success")
-            return redirect(url_for("index"))
+            return redirect(url_for("dashboard"))
 
         flash("E-Mail-Adresse oder Passwort ist falsch.", "danger")
 
@@ -1205,6 +1280,79 @@ def logout():
     session.clear()
     flash("Du wurdest abgemeldet.", "info")
     return redirect(url_for("login"))
+
+
+def stopClock(clock):
+    """Book the elapsed time as work time on the clock's order and remove the clock."""
+    hours = max(0.01, round((datetime.now() - clock.startedAt).total_seconds() / 3600, 2))
+    db.session.add(WorkTime(
+        description=clock.description or "Arbeitszeit",
+        hours=hours,
+        person=clock.user.displayName,
+        date=datetime.now(),
+        isBillable=True,
+        order=clock.order,
+    ))
+    db.session.delete(clock)
+    return hours
+
+
+def liveClocks(orderIds=None):
+    query = TimeClock.query.order_by(TimeClock.startedAt)
+    if orderIds is not None:
+        query = query.filter(TimeClock.order_id.in_(orderIds))
+    return query.all()
+
+
+@app.route("/dashboard")
+@loginRequired
+def dashboard():
+    openOrders = visibleOrdersQuery(False).order_by(Order.date.desc()).all()
+    clocksByOrder = {}
+    if currentUser().canModifyVehicles:
+        for clock in liveClocks([item.id for item in openOrders]):
+            clocksByOrder.setdefault(clock.order_id, []).append(clock)
+    openOrders.sort(key=lambda item: -len(clocksByOrder.get(item.id, [])))
+    return render_template(
+        "dashboard.html",
+        openOrders=openOrders,
+        clocksByOrder=clocksByOrder,
+        vehicleCount=len(visibleVehicles()),
+        closedOrderCount=visibleOrdersQuery(True).count(),
+        openIncome=sum(sum(i.amount or 0 for i in item.incomes) for item in openOrders),
+    )
+
+
+@app.route("/clock/start", methods=["POST"])
+@loginRequired
+def clockStart():
+    orderItem = db.session.get(Order, request.form.get("orderId", type=int) or 0)
+    if not canModifyVehicleData() or not orderItem or not canAccessOrder(orderItem) or orderItem.isClosed:
+        return accessDeniedRedirect()
+    user = currentUser()
+    running = TimeClock.query.filter_by(user_id=user.id).first()
+    if running:
+        stopClock(running)
+        db.session.flush()
+    db.session.add(TimeClock(
+        user_id=user.id,
+        order_id=orderItem.id,
+        description=request.form.get("description", "").strip()[:200],
+    ))
+    db.session.commit()
+    flash(f"Angestempelt: {orderItem.title}", "success")
+    return redirect(request.referrer or url_for("dashboard"))
+
+
+@app.route("/clock/stop", methods=["POST"])
+@loginRequired
+def clockStop():
+    clock = TimeClock.query.filter_by(user_id=currentUser().id).first()
+    if clock:
+        hours = stopClock(clock)
+        db.session.commit()
+        flash(f"Arbeitszeit erfasst: {hours:g} h", "success")
+    return redirect(request.referrer or url_for("dashboard"))
 
 
 @app.route("/")
@@ -1304,7 +1452,7 @@ def search():
                 userHits.append({
                     "label": item.displayName,
                     "meta": f"{item.roleLabel} · {item.email}",
-                    "url": url_for("users"),
+                    "url": url_for("userDetail", userId=item.id),
                 })
 
     groups = [
@@ -1340,6 +1488,11 @@ def users():
         if User.query.filter_by(email=email).first():
             flash("Diese E-Mail-Adresse ist bereits vergeben.", "danger")
             return redirect(url_for("users"))
+        try:
+            phone = normalizePhone(request.form.get("phone"))
+        except ValueError:
+            flash("Die Telefonnummer ist ungültig.", "danger")
+            return redirect(url_for("users"))
 
         db.session.add(
             User(
@@ -1348,6 +1501,8 @@ def users():
                 passwordHash=generate_password_hash(password),
                 isAdmin=role == ROLE_ADMIN,
                 role=role,
+                phone=phone,
+                city=request.form.get("city", "").strip() or None,
             )
         )
         db.session.commit()
@@ -1356,6 +1511,25 @@ def users():
 
     userItems = allUsers()
     return render_template("users.html", users=userItems)
+
+
+@app.route("/users/<int:userId>")
+@loginRequired
+def userDetail(userId):
+    if not isCurrentUserAdmin():
+        return adminRedirect()
+    user = User.query.get_or_404(userId)
+    vehicles = sorted(user.vehicles, key=lambda item: (item.displayName or "").lower())
+    orderItems = sorted(
+        (item for vehicle in vehicles for item in vehicle.orders),
+        key=lambda item: item.date or datetime.min, reverse=True,
+    )
+    totals = [vehicleTotals(vehicle) for vehicle in vehicles]
+    cost, income, hours = (sum(row[i] for row in totals) for i in (0, 1, 2))
+    return render_template(
+        "user_detail.html", viewedUser=user, vehicles=vehicles, orders=orderItems,
+        totalCost=cost, totalIncome=income, totalHours=hours, result=income - cost,
+    )
 
 
 @app.route("/users/<int:userId>/edit", methods=["POST"])
@@ -1380,6 +1554,12 @@ def editUser(userId):
         flash("Diese E-Mail-Adresse ist bereits vergeben.", "danger")
         return redirect(url_for("users"))
 
+    try:
+        phone = normalizePhone(request.form.get("phone"))
+    except ValueError:
+        flash("Die Telefonnummer ist ungültig.", "danger")
+        return redirect(url_for("users"))
+
     if password or passwordConfirm:
         if password != passwordConfirm:
             flash("Die Passwörter stimmen nicht überein.", "danger")
@@ -1402,6 +1582,8 @@ def editUser(userId):
 
     user.name = name
     user.email = email
+    user.phone = phone
+    user.city = request.form.get("city", "").strip() or None
     user.role = role
     user.isAdmin = role == ROLE_ADMIN
     if password:
@@ -1431,6 +1613,7 @@ def deleteUser(userId):
         return redirect(url_for("users"))
 
     user.vehicles.clear()
+    TimeClock.query.filter_by(user_id=user.id).delete()
     db.session.delete(user)
     db.session.commit()
     flash("Benutzer wurde gelöscht.", "success")
@@ -1912,18 +2095,32 @@ def addOrder(vehicleId):
         return accessDeniedRedirect()
 
     if request.method == "POST":
-        newOrder = Order(
-            title=request.form.get("title", "").strip(),
-            description=request.form.get("description", "").strip(),
-            date=parseFormDate(request.form.get("date")),
-            vehicle=vehicleItem,
-        )
-        db.session.add(newOrder)
-        db.session.commit()
-        flash("Auftrag wurde angelegt.", "success")
-        return redirect(url_for("order", orderId=newOrder.id))
+        return createOrder(vehicleItem)
 
     return render_template("add_order.html", vehicle=vehicleItem)
+
+
+def createOrder(vehicleItem):
+    newOrder = Order(
+        title=request.form.get("title", "").strip(),
+        description=request.form.get("description", "").strip(),
+        date=parseFormDate(request.form.get("date")),
+        vehicle=vehicleItem,
+    )
+    db.session.add(newOrder)
+    db.session.commit()
+    flash("Auftrag wurde angelegt.", "success")
+    return redirect(url_for("order", orderId=newOrder.id))
+
+
+@app.route("/orders/add", methods=["POST"])
+@loginRequired
+def addOrderFromList():
+    """New order from the order list or dashboard: the vehicle comes from the form."""
+    vehicleItem = db.session.get(Vehicle, request.form.get("vehicleId", type=int) or 0)
+    if not vehicleItem or not canModifyVehicleData() or not canAccessVehicle(vehicleItem):
+        return accessDeniedRedirect()
+    return createOrder(vehicleItem)
 
 
 @app.route("/order/<int:orderId>", methods=["GET", "POST"])
@@ -2113,6 +2310,8 @@ def closeOrder(orderId):
     if orderItem.isClosed:
         flash("Der Auftrag ist bereits abgeschlossen.", "info")
     else:
+        for clock in list(orderItem.clocks):
+            stopClock(clock)
         orderItem.isClosed = True
         orderItem.closedAt = datetime.now()
         db.session.commit()

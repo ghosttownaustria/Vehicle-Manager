@@ -210,7 +210,7 @@
                     <td class="number">{{ cost.discount|currency }} €</td>
                     <td class="number">{{ cost.listPrice|currency }} €</td>
                     <td class="number">{{ cost.price|currency }} €</td>
-                    {% if currentUser.canModifyVehicles and not order.isClosed %}<td class="number"><a class="btn btn-secondary btn-sm" href="{{ url_for('editCost', costId=cost.id) }}">Bearbeiten</a></td>{% endif %}
+                    {% if currentUser.canModifyVehicles and not order.isClosed %}<td class="number"><button type="button" class="btn btn-secondary btn-sm" data-modal-open="edit-cost-{{ cost.id }}">Bearbeiten</button></td>{% endif %}
                 </tr>
             {% endfor %}
             </tbody>
@@ -235,7 +235,7 @@
                     <td>{{ time.person }}</td>
                     <td class="number">{{ time.hours|currency }} h</td>
                     <td>{{ 'Ja' if time.isBillable else 'Nein' }}</td>
-                    {% if currentUser.canModifyVehicles and not order.isClosed %}<td class="number"><a class="btn btn-secondary btn-sm" href="{{ url_for('editTime', timeId=time.id) }}">Bearbeiten</a></td>{% endif %}
+                    {% if currentUser.canModifyVehicles and not order.isClosed %}<td class="number"><button type="button" class="btn btn-secondary btn-sm" data-modal-open="edit-time-{{ time.id }}">Bearbeiten</button></td>{% endif %}
                 </tr>
             {% endfor %}
             </tbody>
@@ -259,7 +259,7 @@
                     <td>{{ income.description }}</td>
                     <td>{{ income.person }}</td>
                     <td class="number">{{ income.amount|currency }} €</td>
-                    {% if currentUser.canModifyVehicles and not order.isClosed %}<td class="number"><a class="btn btn-secondary btn-sm" href="{{ url_for('editIncome', incomeId=income.id) }}">Bearbeiten</a></td>{% endif %}
+                    {% if currentUser.canModifyVehicles and not order.isClosed %}<td class="number"><button type="button" class="btn btn-secondary btn-sm" data-modal-open="edit-income-{{ income.id }}">Bearbeiten</button></td>{% endif %}
                 </tr>
             {% endfor %}
             </tbody>
@@ -358,5 +358,71 @@
         <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit" name="income_submit">Einnahme speichern</button></div>
     </form>
 </dialog>
+{% for item in costs %}
+<dialog class="modal" id="edit-cost-{{ item.id }}" aria-label="Position bearbeiten">
+    <form method="post" action="{{ url_for('editCost', costId=item.id) }}">
+        <div class="modal-head"><h2>Position bearbeiten</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
+        <div class="modal-body">
+            <div class="field"><label>Beschreibung</label><input type="text" name="description" value="{{ item.description }}" required></div>
+            {% set cost = item %}
+            {% set costFieldSpan = 'span-6' %}
+            <div class="field">{% include "_cost_fields.html" %}</div>
+            {% set personFieldId = 'p_' ~ 'c' ~ item.id %}
+            {% set personLabel = 'Bezahlt von' %}
+            {% set selectedPerson = item.person %}
+            {% set personFieldClass = 'field' %}
+            {% set userOptions = personUserOptions %}
+            {% set userOptionValues = personUserOptionValues %}
+            {% include "_person_select.html" %}
+            <div class="field"><label>Datum und Uhrzeit</label><input type="datetime-local" name="date" value="{{ item.date.strftime('%Y-%m-%dT%H:%M') if item.date else '' }}"></div>
+        </div>
+        <div class="modal-foot"><button class="btn btn-danger" type="submit" form="delete-cost-{{ item.id }}">Löschen</button><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit">Änderungen speichern</button></div>
+    </form>
+</dialog>
+<form id="delete-cost-{{ item.id }}" method="post" action="{{ url_for('deleteCost', costId=item.id) }}" onsubmit="return confirm('Diese Position endgültig löschen?')"></form>
+{% endfor %}
+{% for item in times %}
+<dialog class="modal" id="edit-time-{{ item.id }}" aria-label="Arbeitszeit bearbeiten">
+    <form method="post" action="{{ url_for('editTime', timeId=item.id) }}">
+        <div class="modal-head"><h2>Arbeitszeit bearbeiten</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
+        <div class="modal-body">
+            <div class="field"><label>Beschreibung</label><input type="text" name="description" value="{{ item.description }}" required></div>
+            <div class="field"><label>Stunden</label><input type="number" step="0.1" min="0" name="hours" value="{{ item.hours }}" required></div>
+            {% set personFieldId = 'p_' ~ 't' ~ item.id %}
+            {% set personLabel = 'Ausgeführt von' %}
+            {% set selectedPerson = item.person %}
+            {% set personFieldClass = 'field' %}
+            {% set userOptions = workTimeUserOptions %}
+            {% set userOptionValues = workTimeUserOptionValues %}
+            {% include "_person_select.html" %}
+            <div class="field"><label>Datum und Uhrzeit</label><input type="datetime-local" name="date" value="{{ item.date.strftime('%Y-%m-%dT%H:%M') if item.date else '' }}"></div>
+            <div class="field"><label><input type="checkbox" name="isBillable"{% if item.isBillable %} checked{% endif %}> Wird verrechnet</label></div>
+        </div>
+        <div class="modal-foot"><button class="btn btn-danger" type="submit" form="delete-time-{{ item.id }}">Löschen</button><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit">Änderungen speichern</button></div>
+    </form>
+</dialog>
+<form id="delete-time-{{ item.id }}" method="post" action="{{ url_for('deleteTime', timeId=item.id) }}" onsubmit="return confirm('Diese Arbeitszeit endgültig löschen?')"></form>
+{% endfor %}
+{% for item in incomes %}
+<dialog class="modal" id="edit-income-{{ item.id }}" aria-label="Einnahme bearbeiten">
+    <form method="post" action="{{ url_for('editIncome', incomeId=item.id) }}">
+        <div class="modal-head"><h2>Einnahme bearbeiten</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
+        <div class="modal-body">
+            <div class="field"><label>Beschreibung</label><input type="text" name="description" value="{{ item.description }}" required></div>
+            <div class="field"><label>Betrag (€)</label><input type="number" step="0.01" min="0" name="amount" value="{{ item.amount }}" required></div>
+            {% set personFieldId = 'p_' ~ 'i' ~ item.id %}
+            {% set personLabel = 'Erhalten von' %}
+            {% set selectedPerson = item.person %}
+            {% set personFieldClass = 'field' %}
+            {% set userOptions = personUserOptions %}
+            {% set userOptionValues = personUserOptionValues %}
+            {% include "_person_select.html" %}
+            <div class="field"><label>Datum und Uhrzeit</label><input type="datetime-local" name="date" value="{{ item.date.strftime('%Y-%m-%dT%H:%M') if item.date else '' }}"></div>
+        </div>
+        <div class="modal-foot"><button class="btn btn-danger" type="submit" form="delete-income-{{ item.id }}">Löschen</button><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit">Änderungen speichern</button></div>
+    </form>
+</dialog>
+<form id="delete-income-{{ item.id }}" method="post" action="{{ url_for('deleteIncome', incomeId=item.id) }}" onsubmit="return confirm('Diese Einnahme endgültig löschen?')"></form>
+{% endfor %}
 {% endif %}
 {% endblock %}

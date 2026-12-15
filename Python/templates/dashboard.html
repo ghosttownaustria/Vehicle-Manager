@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Vehicle Manager{% endblock %}
+{% block mainclass %} locked{% endblock %}
+{% block content %}
+<div class="page-header"><h1>Dashboard</h1></div>
+
+<div class="strip">
+    <a class="stat" href="{{ url_for('index') }}"><div class="stat-label">Fahrzeuge</div><div class="stat-value">{{ vehicleCount }}</div></a>
+    <a class="stat" href="{{ url_for('orders') }}"><div class="stat-label">Offene Aufträge</div><div class="stat-value positive">{{ openOrders|length }}</div></a>
+    <a class="stat" href="{{ url_for('orders', status='closed') }}"><div class="stat-label">Geschlossene Aufträge</div><div class="stat-value">{{ closedOrderCount }}</div></a>
+    <a class="stat" href="{{ url_for('orders') }}"><div class="stat-label">Offene Einnahmen</div><div class="stat-value">{{ openIncome|fuelNumber(2) }} €</div></a>
+</div>
+
+<div class="dash-grid fill">
+    <div class="card tablecard">
+        {% if openOrders %}
+        <table>
+            <thead><tr><th>Offene Aufträge</th><th>Fahrzeug</th><th>Angelegt</th>{% if currentUser.canModifyVehicles %}<th>Live</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for order in openOrders %}
+                <tr data-href="{{ url_for('order', orderId=order.id) }}">
+                    <td><a class="list-title" href="{{ url_for('order', orderId=order.id) }}">{{ order.title }}</a></td>
+                    <td>{{ vehicleName(order.vehicle) }}</td>
+                    <td>{{ order.date|dateTime }}</td>
+                    {% if currentUser.canModifyVehicles %}
+                    <td>{% for clock in clocksByOrder.get(order.id, []) %}<span class="live"><i></i>{{ clock.user.displayName }} <span data-clock-start="{{ clock.startedAt.isoformat() }}"></span></span> {% endfor %}</td>
+                    {% endif %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}<div class="empty">Keine offenen Aufträge</div>{% endif %}
+    </div>
+    <div class="card">
+        <h3>Schnellzugriff</h3>
+        <div class="quick-actions">
+            {% if currentUser.canModifyVehicles %}
+                <button type="button" class="btn btn-primary" data-modal-open="clock-dialog">Zeiterfassung</button>
+                <button type="button" class="btn btn-secondary" data-modal-open="new-order-dialog">+ Auftrag anlegen</button>
+                <a class="btn btn-secondary" href="{{ url_for('addVehicle') }}">+ Fahrzeug hinzufügen</a>
+            {% endif %}
+            <a class="btn btn-secondary" href="{{ url_for('index') }}">Fahrzeugliste</a>
+            <a class="btn btn-secondary" href="{{ url_for('orders') }}">Aufträge</a>
+        </div>
+    </div>
+</div>
+{% include "_new_order_dialog.html" %}
+{% endblock %}

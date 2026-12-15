@@ -19,13 +19,15 @@
 <div class="card tablecard fill">
     {% if users %}
     <table>
-        <thead><tr><th>Name</th><th>E-Mail</th><th>Rolle</th><th>Fahrzeuge</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>E-Mail</th><th>Telefon</th><th>Ort</th><th>Rolle</th><th>Fahrzeuge</th><th></th></tr></thead>
         <tbody>
         {% for user in users %}
-            <tr>
-                <td><strong>{{ user.displayName }}</strong></td>
+            <tr data-href="{{ url_for('userDetail', userId=user.id) }}">
+                <td><a class="list-title" href="{{ url_for('userDetail', userId=user.id) }}">{{ user.displayName }}</a></td>
                 <td>{{ user.email }}</td>
-                <td><span class="badge badge-open">{{ user.roleLabel }}</span></td>
+                <td>{{ user.phone or '–' }}</td>
+                <td>{{ user.city or '–' }}</td>
+                <td><span class="badge badge-closed">{{ user.roleLabel }}</span></td>
                 <td>
                     {% for vehicle in user.vehicles %}
                         <a href="{{ url_for('vehicle', vehicleId=vehicle.id) }}">{{ vehicle.displayName or 'Unbenanntes Fahrzeug' }}</a>{% if not loop.last %}, {% endif %}
@@ -55,6 +57,14 @@
                 <div class="field span-6">
                     <label for="email">E-Mail-Adresse</label>
                     <input id="email" type="email" name="email" required>
+                </div>
+                <div class="field span-6">
+                    <label for="phone">Telefon</label>
+                    <input id="phone" type="tel" name="phone">
+                </div>
+                <div class="field span-6">
+                    <label for="city">Ort</label>
+                    <input id="city" type="text" name="city">
                 </div>
                 <div class="field span-4">
                     <label for="password">Passwort</label>
@@ -101,6 +111,14 @@
                     </select>
                 </div>
                 <div class="field span-6">
+                    <label for="phone_{{ user.id }}">Telefon</label>
+                    <input id="phone_{{ user.id }}" type="tel" name="phone" value="{{ user.phone or '' }}">
+                </div>
+                <div class="field span-6">
+                    <label for="city_{{ user.id }}">Ort</label>
+                    <input id="city_{{ user.id }}" type="text" name="city" value="{{ user.city or '' }}">
+                </div>
+                <div class="field span-6">
                     <label for="password_{{ user.id }}">Neues Passwort</label>
                     <input id="password_{{ user.id }}" type="password" name="password">
                 </div>
@@ -125,4 +143,8 @@
       onsubmit="return confirm('Benutzer wirklich löschen?')"></form>
 {% endif %}
 {% endfor %}
+<script>
+    const editId = new URLSearchParams(location.search).get("edit");
+    if (editId) document.getElementById("edit-user-" + editId)?.showModal();
+</script>
 {% endblock %}

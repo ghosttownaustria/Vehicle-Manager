@@ -244,7 +244,7 @@ const R={
 dashboard(){
  const os=visO(),open=os.filter(o=>o.open);
  return head("Dashboard","")+strip([["Fahrzeuge",vis().length,"","#/fahrzeuge"],["Offene Aufträge",open.length,"pos","#/auftraege"],["Geschlossene Aufträge",os.length-open.length,"","#/auftraege"],["Offene Einnahmen",eur(open.reduce((s,o)=>s+oTot(o).inc,0)),"","#/auftraege"]])
- +`<div class="grid g2 fill"><div class="card tablecard"><h3 style="padding:12px 16px 8px;margin:0">Offene Aufträge</h3><table><thead><tr><th>Auftrag</th><th>Fahrzeug</th><th>Angelegt</th></tr></thead><tbody>${open.map(o=>`<tr ${go("#/auftrag/"+o.id)}><td><b>${o.title}</b></td><td>${vName(vById(o.v))} · ${vById(o.v).plate}</td><td>${o.date}</td></tr>`).join("")||'<tr><td colspan="3" class="empty">Keine offenen Aufträge</td></tr>'}</tbody></table></div>
+ +`<div class="grid g2 fill"><div class="card tablecard"><table><thead><tr><th>Offene Aufträge</th><th>Fahrzeug</th><th>Angelegt</th></tr></thead><tbody>${open.map(o=>`<tr ${go("#/auftrag/"+o.id)}><td><b>${o.title}</b></td><td>${vName(vById(o.v))} · ${vById(o.v).plate}</td><td>${o.date}</td></tr>`).join("")||'<tr><td colspan="3" class="empty">Keine offenen Aufträge</td></tr>'}</tbody></table></div>
  <div class="card"><h3>Schnellzugriff</h3><div style="display:grid;gap:8px">${canEdit()?btn("+ Fahrzeug hinzufügen","p","FORMS.vehicle()"):""}<a class="btn" href="#/fahrzeuge">Fahrzeugliste</a><a class="btn" href="#/auftraege">Aufträge</a></div></div></div>`},
 
 fahrzeuge(){

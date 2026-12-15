@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vehicle Manager · Design-Prototyp</title>
+<style>
+:root{--bg:#f3f5f8;--surface:#fff;--soft:#f8fafc;--text:#17202a;--muted:#667085;--line:#e4e7ec;--primary:#155eef;--side:#0f1b2d;--side-text:#b6c2d4;--ok:#067647;--ok-bg:#ecfdf3;--warn:#b54708;--warn-bg:#fffaeb;--bad:#b42318;--bad-bg:#fef3f2}
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;color:var(--text);background:var(--bg);font:14px/1.45 system-ui,"Segoe UI",sans-serif}
+a{color:var(--primary);text-decoration:none;cursor:pointer}
+button{font:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:220px 1fr;grid-template-rows:52px minmax(0,1fr);height:100vh}
+.ic{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-3px}
+/* Sidebar */
+.side{grid-row:1/3;background:var(--side);color:var(--side-text);display:flex;flex-direction:column;overflow:auto}
+.side a{display:flex;align-items:center;gap:10px;margin:1px 8px;padding:8px 10px;border-radius:8px;color:var(--side-text);font-weight:600}
+.side a:hover{background:rgba(255,255,255,.07);color:#fff}
+.side a.active{background:var(--primary);color:#fff}
+.side a.brand{height:52px;margin:0;padding:0 18px;border-radius:0;color:#fff;font-weight:750;font-size:16px}
+.side a.brand:hover{background:none}
+.side h4{margin:16px 18px 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6b7c93}
+.side .cnt{margin-left:auto;font-size:11px;background:rgba(255,255,255,.14);padding:1px 7px;border-radius:99px}
+.side .user{margin-top:auto;padding:12px 18px;border-top:1px solid rgba(255,255,255,.08);font-size:13px}
+.side .user b{display:block;color:#fff}
+.side .user a{display:inline;margin:0;padding:0;color:#7aa7ff}
+/* Topbar */
+.top{display:flex;align-items:center;gap:14px;padding:0 20px;background:var(--surface);border-bottom:1px solid var(--line)}
+.search{flex:1;max-width:520px;position:relative}
+.search input{width:100%;padding:7px 12px 7px 34px;border:1px solid var(--line);border-radius:9px;background:var(--soft);font:inherit}
+.sico{position:absolute;left:10px;top:8px;color:var(--muted)}
+.search input:focus{outline:2px solid rgba(21,94,239,.2);background:#fff}
+.hits{position:absolute;top:38px;left:0;right:0;z-index:10;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px rgba(16,24,40,.12);display:none;overflow:hidden}
+.hits a{display:block;padding:8px 14px;color:var(--text)}.hits a:hover{background:var(--soft)}
+.hits{max-height:70vh;overflow:auto}.hits h5{margin:0;padding:6px 14px;background:var(--soft);font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}.hits small{color:var(--muted);margin-left:6px}.hits .ic{margin-right:6px;color:var(--muted)}
+.crumbs{color:var(--muted);margin-left:auto}
+/* Content: Seite scrollt nie, nur eigene Boxen */
+main{padding:16px 20px;width:100%;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+main>*{flex:none}main>.fill{flex:1 1 0;min-height:0}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:12px}
+.head>div:last-child{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+h1{margin:0;font-size:22px;display:flex;align-items:center;gap:10px}.sub{color:var(--muted);margin:2px 0 0}
+h3{margin:0 0 10px;font-size:15px}h4{margin:14px 0 8px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-weight:650;color:var(--text);white-space:nowrap}
+.btn:hover{background:var(--soft)}
+.btn.p{background:var(--primary);border-color:var(--primary);color:#fff}.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}.btn.bad{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.sm{padding:3px 9px;font-size:13px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;min-height:0}
+.grid{display:grid;gap:14px}.g2{grid-template-columns:3fr 2fr}.g2e{grid-template-columns:1fr 1fr}
+.g2.fill,.g2e.fill{grid-template-rows:minmax(0,1fr)}.g2>.card,.g2e>.card{overflow:auto}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 14px;display:block;color:var(--text)}
+a.stat:hover{border-color:#b2ccff}
+.stat span{color:var(--muted);font-size:12px;font-weight:650}.stat b{display:block;font-size:20px}
+.pos{color:var(--ok)}.neg{color:var(--bad)}
+.toolbar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center}
+.toolbar input,.toolbar select{padding:6px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:4px 12px;font-weight:650;color:var(--muted)}
+.chip.on{background:var(--text);color:#fff;border-color:var(--text)}
+table{width:100%;border-collapse:collapse}
+th{position:sticky;top:0;text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:8px 12px;border-bottom:1px solid var(--line);background:var(--soft)}
+td{padding:9px 12px;border-bottom:1px solid var(--line)}
+tbody tr.go{cursor:pointer}tbody tr.go:hover{background:var(--soft)}
+td.r,th.r{text-align:right}
+.tablecard{padding:0;overflow:auto;flex:0 1 auto;min-height:0}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700}
+.b-ok{background:var(--ok-bg);color:var(--ok)}.b-grey{background:#f2f4f7;color:#475467}.b-blue{background:#eff4ff;color:#175cd3}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tab{padding:8px 14px;border:0;background:none;color:var(--muted);font-weight:700;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:var(--primary);border-color:var(--primary)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:0 28px}
+.kv div{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+.kv span{color:var(--muted)}.kv b{font-weight:650;text-align:right}
+.todo{list-style:none;margin:0;padding:0}.todo li{padding:8px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;align-items:center}
+.todo li:last-child{border:0}
+.alert{margin-bottom:12px;padding:8px 14px;border-radius:9px;background:#eff8ff;color:#175cd3;border:1px solid #b2ddff}
+.empty{padding:28px;text-align:center;color:var(--muted)}
+.hint{color:var(--muted);font-size:12.5px;margin:4px 0 0}
+.dots{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+/* Servicehistorie */
+.hist{display:flex;flex-direction:column;min-height:0}
+.hbody{flex:1;min-height:0;display:grid;grid-template-columns:3fr 2fr;gap:14px}
+.hchart{display:flex;flex-direction:column;min-height:0}.hchart .plot{flex:1;min-height:0}
+.entries{overflow:auto;border:1px solid var(--line);border-radius:10px;min-height:0}
+.entry{padding:9px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.entry:last-child{border:0}.entry:hover{background:var(--soft)}
+.entry.sel{background:#eff4ff;box-shadow:inset 3px 0 var(--primary)}
+.entry .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+/* Formulare im Dialog */
+dialog{border:0;border-radius:14px;padding:0;width:min(760px,94vw);max-height:90vh;box-shadow:0 24px 60px rgba(16,24,40,.3)}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgba(15,27,45,.45)}
+dialog form{display:flex;flex-direction:column;min-height:0;max-height:90vh}
+.mh,.mf{display:flex;align-items:center;gap:8px;padding:12px 18px}.mh{border-bottom:1px solid var(--line);justify-content:space-between;font-size:16px}
+.mf{border-top:1px solid var(--line)}.mb{padding:16px 18px;overflow:auto;min-height:0}
+.fg{display:grid;gap:12px;grid-template-columns:repeat(6,1fr)}
+.fld label{display:block;font-weight:700;font-size:13px;margin-bottom:4px}
+.fld input,.fld select,.fld textarea{width:100%;padding:8px 10px;border:1px solid #d0d5dd;border-radius:8px;font:inherit;background:#fff}
+.fld textarea{min-height:90px;resize:vertical}
+.fld input:focus,.fld select:focus,.fld textarea:focus{outline:3px solid rgba(21,94,239,.13);border-color:var(--primary)}
+.cl{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
+.ck{display:flex;gap:8px;align-items:center;border:1px solid #d0d5dd;border-radius:8px;padding:6px 10px;font-weight:600}
+.ck .badge{margin-left:auto}
+/* Login + Toast */
+#login{position:fixed;inset:0;z-index:50;background:var(--bg);display:none;align-items:center;justify-content:center}
+#login .card{width:min(420px,92vw);padding:28px}
+#login h1{display:block;margin-bottom:4px}
+#toast{position:fixed;right:20px;bottom:20px;z-index:60;background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;display:none;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+@media(max-width:900px){body{overflow:auto}.app{grid-template-columns:1fr;height:auto}.side{position:static;grid-row:auto;flex-direction:row;flex-wrap:wrap}.side h4,.side .user{display:none}.side a.brand{width:100%}.g2,.g2e,.kv,.hbody{grid-template-columns:1fr}.strip{grid-template-columns:1fr 1fr}.crumbs{display:none}main{overflow:visible}.entries{max-height:360px}.hchart .plot{height:300px}.fg{grid-template-columns:1fr 1fr}.fg>*{grid-column:auto!important}}
+</style>
+</head>
+<body>
+<div id="login"><div class="card">
+  <h1>Willkommen</h1><p class="sub" style="margin-bottom:16px">Melde dich an, um Fahrzeuge und Aufträge zu verwalten.</p>
+  <form onsubmit="event.preventDefault();login()" class="fld" style="display:grid;gap:12px">
+    <div><label>E-Mail-Adresse</label><input type="email" value="max@werkstatt.test" required></div>
+    <div><label>Passwort</label><input type="password" value="prototyp" required></div>
+    <div><label>Rolle testen (nur Prototyp)</label><select id="roleSel"><option value="admin">Admin</option><option value="technician">Techniker</option><option value="customer">Kunde</option></select></div>
+    <button class="btn p" style="padding:9px">Anmelden</button>
+  </form>
+</div></div>
+
+<div class="app" id="shell">
+<aside class="side">
+  <a class="brand" href="#/dashboard"><i data-ic="wrench"></i> Vehicle Manager</a>
+  <h4>Übersicht</h4>
+  <a href="#/dashboard" data-nav="dashboard"><i data-ic="grid"></i> Dashboard</a>
+  <h4>Stammdaten</h4>
+  <a href="#/fahrzeuge" data-nav="fahrzeuge"><i data-ic="car"></i> Fahrzeuge <span class="cnt" id="cV"></span></a>
+  <h4>Werkstatt</h4>
+  <a href="#/auftraege" data-nav="auftraege"><i data-ic="clip"></i> Aufträge <span class="cnt" id="cO"></span></a>
+  <div id="adminNav"><h4>Verwaltung</h4><a href="#/benutzer" data-nav="benutzer"><i data-ic="users"></i> Benutzer</a></div>
+  <div class="user"><b id="uName"></b><span id="uRole"></span> · <a onclick="logout()">Abmelden</a></div>
+</aside>
+<header class="top">
+  <div class="search"><i data-ic="search" class="sico"></i><input id="q" placeholder="Schnellsuche: Kennzeichen, FIN, Marke, Auftrag …" autocomplete="off"><div class="hits" id="hits"></div></div>
+  <div class="crumbs" id="crumbs"></div>
+</header>
+<main id="view"></main>
+</div>
+
+<dialog id="dlg"><form onsubmit="event.preventDefault();done('Gespeichert (Prototyp: es wird nichts gespeichert)')">
+  <div class="mh"><b id="mt"></b><button type="button" class="btn sm" onclick="$('dlg').close()">Schließen</button></div>
+  <div class="mb" id="mb"></div>
+  <div class="mf"><button type="button" class="btn bad" id="mdel" onclick="del()"></button><span style="flex:1"></span><button type="button" class="btn" onclick="$('dlg').close()">Abbrechen</button><button class="btn p" id="mok"></button></div>
+</form></dialog>
+<div id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const P={wrench:"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z",grid:"M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z",car:"M3 13l2-6h14l2 6v5H3zM3 13h18M7 18v2M17 18v2",clip:"M9 3h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h6",users:"M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",search:"M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35"};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
+document.querySelectorAll("[data-ic]").forEach(e=>e.outerHTML=ic(e.dataset.ic).replace('class="ic"','class="ic '+(e.className||"")+'"'));
+
+/* ---------- Mock-Daten (kein Backend) ---------- */
+const ROLES={admin:"Admin",technician:"Techniker",customer:"Kunde"};
+const U=[{id:1,n:"Max Muster",e:"max@werkstatt.test",r:"admin"},{id:2,n:"Anna Huber",e:"anna@werkstatt.test",r:"technician"},{id:3,n:"Peter Gruber",e:"peter@werkstatt.test",r:"technician"},{id:4,n:"Lisa Berger",e:"lisa@kunde.test",r:"customer"}];
+const V=[
+ {id:1,brand:"BMW",model:"320d",plate:"W 12345 A",vin:"WBA8E91050K123456",reg:"03/2019",user:"Anna Huber",oil:"5W-30 LL-04",gear:"ZF 8HP",diff:"SAF-XJ",cool:"G48",fuel:"Diesel",code:"B47D20",km:142300},
+ {id:2,brand:"VW",model:"Golf VII",plate:"G 987 BC",vin:"WVWZZZAUZHW123456",reg:"06/2017",user:"Peter Gruber",oil:"5W-30 504.00",gear:"DSG G052",diff:"–",cool:"G13",fuel:"Benzin",code:"CJZA",km:98450},
+ {id:3,brand:"Audi",model:"A4 Avant",plate:"S 445 KL",vin:"WAUZZZF45JA123456",reg:"01/2021",user:"Anna Huber",oil:"0W-20",gear:"–",diff:"–",cool:"G13",fuel:"Diesel",code:"DETA",km:61200},
+ {id:4,brand:"Škoda",model:"Octavia",plate:"L 771 MN",vin:"TMBJJ7NE5K0123456",reg:"09/2015",user:"Lisa Berger",oil:"5W-40",gear:"–",diff:"–",cool:"G12",fuel:"Benzin",code:"CHPA",km:203900},
+ {id:5,brand:"Mercedes",model:"Sprinter",plate:"K 118 ZZ",vin:"WDB9066331S123456",reg:"11/2018",user:"Peter Gruber",oil:"5W-30 229.51",gear:"–",diff:"–",cool:"–",fuel:"Diesel",code:"OM651",km:177000}];
+const O=[
+ {id:101,v:1,title:"Service + Ölwechsel",desc:"Kleiner Service, Ölwechsel mit Filter, Sichtprüfung.",open:true,date:"12.12.2026 08:15",att:[],
+  costs:[{d:"12.12.2026 08:40",t:"Motoröl 5 l",p:"Anna Huber",ek:48.5,vk:65},{d:"12.12.2026 08:42",t:"Ölfilter",p:"Anna Huber",ek:136,vk:170}],times:[{d:"12.12.2026 09:30",t:"Service",p:"Anna Huber",h:1.5}],incs:[{d:"12.12.2026 16:00",t:"Barzahlung",p:"Kunde",a:320}]},
+ {id:102,v:2,title:"Bremsen vorne neu",desc:"Beläge und Scheiben vorne.",open:true,date:"10.12.2026 10:00",att:[],
+  costs:[{d:"10.12.2026 10:30",t:"Bremsscheiben + Beläge",p:"Peter Gruber",ek:276,vk:380}],times:[{d:"10.12.2026 14:00",t:"Montage",p:"Peter Gruber",h:2.5}],incs:[{d:"11.12.2026 09:00",t:"Anzahlung",p:"Kunde",a:540}]},
+ {id:103,v:3,title:"Pickerl (§57a)",desc:"",open:false,date:"02.12.2026 09:00",closed:"02.12.2026 11:30",att:[],
+  costs:[],times:[{d:"02.12.2026 10:00",t:"Prüfung",p:"Anna Huber",h:.75}],incs:[{d:"02.12.2026 11:30",t:"Pickerlgebühr",p:"Kunde",a:95}]},
+ {id:104,v:5,title:"Kupplung tauschen",desc:"Kupplungssatz inkl. Zweimassenschwungrad. Spenderteile vom Audi.",open:true,date:"28.11.2026 07:45",att:[3],
+  costs:[{d:"28.11.2026 08:00",t:"Kupplungssatz",p:"Peter Gruber",ek:812,vk:1100}],times:[{d:"29.11.2026 08:00",t:"Aus- und Einbau",p:"Peter Gruber",h:6}],incs:[{d:"30.11.2026 15:00",t:"Teilzahlung",p:"Kunde",a:1490}]},
+ {id:105,v:4,title:"Zahnriemen",desc:"",open:false,date:"15.11.2026 08:00",closed:"16.11.2026 17:00",att:[],
+  costs:[{d:"15.11.2026 08:30",t:"Zahnriemensatz",p:"Lisa Berger",ek:390,vk:520}],times:[{d:"15.11.2026 09:00",t:"Wechsel",p:"Anna Huber",h:4}],incs:[{d:"16.11.2026 17:00",t:"Rechnung bezahlt",p:"Kunde",a:880}]}];
+const CAT={service:["Service","#155eef"],repair:["Reparatur","#d95619"],tires:["Reifenwechsel","#8752cc"],inspection:["§57a / Pickerl","#16845b"],other:["Sonstiges","#667085"]};
+const WORKS=[["engine_oil","Ölwechsel"],["oil_filter","Ölfilter"],["air_filter","Luftfilter"],["cabin_filter","Pollenfilter / Innenraumfilter"],["gearbox_oil","Getriebeölwechsel"],["spark_plugs","Zündkerzen"],["brake_fluid","Bremsflüssigkeit"],["brake_pads","Bremsbeläge"],["brake_discs","Bremsscheiben"],["coolant","Kühlmittelwechsel"],["timing_belt","Zahnriemen / Steuerkette"],["v_belt","Keilriemen"],["battery","Batterie"],["tire_change","Reifenwechsel"],["wheel_alignment","Achsvermessung"],["windshield_wipers","Scheibenwischer"]];
+const WL=Object.fromEntries(WORKS);
+const HD=[["Ölwechsel und Filter getauscht",["service"],["engine_oil","oil_filter"]],["Bremsbeläge und Scheiben vorne erneuert",["repair"],["brake_pads","brake_discs"]],["Winterreifen montiert",["tires"],["tire_change"]],["Pickerl §57a ohne Mängel",["inspection"],[]],["Beleuchtung repariert",["other","repair"],[]],["Großer Service mit Zahnriemen",["service"],["engine_oil","oil_filter","air_filter","cabin_filter","timing_belt"]]];
+const TODAY=Date.UTC(2026,11,15);
+const hist=v=>HD.map(([d,c,w],i)=>({i,d,cat:c,works:w,t:Date.UTC(2022,2+i*9,10),km:Math.round(v.km*(.12+i*.16)/100)*100,o:i==5?O.filter(o=>o.v==v.id).map(o=>o.id):[]}));
+
+/* ---------- Helfer ---------- */
+let role="admin",logged=false,tab={},term="",last="";
+const me=()=>({admin:"Max Muster",technician:"Anna Huber",customer:"Lisa Berger"}[role]);
+const canEdit=()=>role!="customer";
+const vis=()=>role=="customer"?V.filter(v=>v.user==me()):V;
+const visO=()=>O.filter(o=>vis().some(v=>v.id==o.v));
+const vById=id=>V.find(v=>v.id==id), oById=id=>O.find(o=>o.id==id), uById=id=>U.find(u=>u.id==id);
+const vName=v=>`${v.brand} ${v.model}`;
+const eur=n=>n.toLocaleString("de-AT",{style:"currency",currency:"EUR"});
+const nf=n=>n.toLocaleString("de-AT"), hf=n=>n.toLocaleString("de-AT")+" h";
+const dt=t=>new Date(t).toLocaleDateString("de-AT",{timeZone:"UTC"});
+const sum=(a,k)=>a.reduce((s,x)=>s+x[k],0);
+const oTot=o=>({inc:sum(o.incs,"a"),ek:sum(o.costs,"ek"),h:sum(o.times,"h")});
+const vTot=v=>O.filter(o=>o.v==v.id).map(oTot).reduce((s,t)=>({inc:s.inc+t.inc,ek:s.ek+t.ek,h:s.h+t.h}),{inc:0,ek:0,h:0});
+const stBadge=o=>`<span class="badge ${o.open?"b-ok":"b-grey"}">${o.open?"Offen":"Geschlossen"}</span>`;
+const stub=()=>toast("Prototyp: noch keine Funktion");
+const btn=(t,cls="",act="stub()")=>`<button class="btn ${cls}" onclick="${act}">${t}</button>`;
+const head=(t,s,a="")=>`<div class="head"><div><h1>${t}</h1>${s?`<p class="sub">${s}</p>`:""}</div><div>${a}</div></div>`;
+const strip=(l,extra="")=>`<div class="strip" ${extra?'style="grid-template-columns:repeat(3,1fr) 1.6fr"':""}>${l.map(([a,b,c,h])=>`<${h?`a class="stat" href="${h}"`:'div class="stat"'}><span>${a}</span><b class="${c||""}">${b}</b></${h?"a":"div"}>`).join("")}${extra}</div>`;
+const money4=t=>strip([["Einnahmen",eur(t.inc)],["EK",eur(t.ek)],["Ergebnis",eur(t.inc-t.ek),t.inc-t.ek>=0?"pos":"neg"],["Arbeitszeit",hf(t.h)]]);
+const tabs=(k,list,cur)=>`<div class="tabs">${list.map(([id,l])=>`<button class="tab ${cur==id?"on":""}" onclick="tab.${k}='${id}';render(true)">${l}</button>`).join("")}</div>`;
+const go=h=>`class="go" onclick="location.hash='${h}'"`;
+const table=(cols,rows,empty)=>`<div class="card tablecard fill"><table><thead><tr>${cols.map(c=>`<th class="${c[1]||""}">${c[0]}</th>`).join("")}</tr></thead><tbody>${rows||`<tr><td colspan="${cols.length}" class="empty">${empty}</td></tr>`}</tbody></table></div>`;
+let toastT;function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>t.style.display="none",2600)}
+function done(m){$("dlg").close();toast(m)}
+function del(){if(confirm($("dlg").dataset.c)) done("Gelöscht (Prototyp)")}
+function modal(title,body,ok,delLabel,confirmText){$("mt").textContent=title;$("mb").innerHTML=body;$("mok").textContent=ok||"Speichern";$("mdel").style.display=delLabel?"":"none";$("mdel").textContent=delLabel||"";$("dlg").dataset.c=confirmText||"";$("dlg").showModal()}
+
+/* ---------- Formularbausteine ---------- */
+const F=(l,i,w=3)=>`<div class="fld" style="grid-column:span ${w}"><label>${l}</label>${i}</div>`;
+const I=(v="",t="text",x="")=>`<input type="${t}" value="${v??""}" ${x}>`;
+const S=(o,sel)=>`<select>${o.map(x=>{const[v,l]=Array.isArray(x)?x:[x,x];return `<option value="${v}" ${v==sel?"selected":""}>${l}</option>`}).join("")}</select>`;
+const fg=x=>`<div class="fg">${x}</div>`;
+const checks=(items,sel=[])=>`<div class="cl">${items.map(([v,l,b])=>`<label class="ck"><input type="checkbox" ${sel.includes(v)?"checked":""}>${l}${b||""}</label>`).join("")}</div>`;
+const staff=()=>U.filter(u=>u.r!="customer").map(u=>u.n);
+const people=sel=>S([["","Benutzer auswählen"],...staff()],sel);
+
+const FORMS={
+ vehicle(id){const v=id?vById(id):{};
+  modal(id?"Fahrzeug bearbeiten":"Fahrzeug hinzufügen",fg(F("Marke",I(v.brand,"text","required"),2)+F("Modell",I(v.model,"text","required"),2)+F("Kennzeichen",I(v.plate),2)+F("FIN/VIN",I(v.vin,"text","required"),3)+F("Erstzulassung",I(v.reg,"text",'placeholder="z. B. 05/2018"'),3)+F("Benutzer am Fahrzeug",S([["","Kein Benutzer"],...U.map(u=>[u.n,`${u.n} - ${ROLES[u.r]} (${u.e})`])],v.user),6))
+   +"<h4>Technische Daten</h4>"+fg(F("Motoröl",I(v.oil),2)+F("Getriebeöl",I(v.gear),2)+F("Differentialöl",I(v.diff),2)+F("Kühlmittel",I(v.cool),2)+F("Kraftstoff",I(v.fuel),2)+F("Motorkennbuchstabe",I(v.code),2))
+   +(id?'<p class="hint">Fahrzeuge mit abgeschlossenen Aufträgen können zum Schutz des Archivs nicht gelöscht werden.</p>':""),
+   id?"Änderungen speichern":"Fahrzeug anlegen",id&&"Fahrzeug löschen","Fahrzeug und alle offenen Aufträge endgültig löschen?")},
+ order(vid,oid){const o=oid?oById(oid):{};
+  modal(oid?"Auftrag bearbeiten":"Auftrag anlegen",`<p class="sub" style="margin-bottom:10px">Für ${vName(vById(vid))}</p>`+fg(F("Titel",I(o.title,"text","required"),6)+F("Beschreibung",`<textarea>${o.desc||""}</textarea>`,6)+F("Auftragsdatum",I("","datetime-local")+(oid?"":'<div class="hint">Leer lassen, um den aktuellen Zeitpunkt zu verwenden.</div>'),6)),oid?"Änderungen speichern":"Auftrag anlegen")},
+ line(kind,oid,i){const o=oById(oid),L={cost:["Ausgabe",o.costs,"Bezahlt von"],time:["Arbeitszeit",o.times,"Ausgeführt von"],inc:["Einnahme",o.incs,"Erhalten von"]}[kind],x=i!=null?L[1][i]:{};
+  const amt=kind=="cost"?F("EK (€)",I(x.ek,"number",'step="0.01" min="0" required'),2)+F("VK (€)",I(x.vk??0,"number",'step="0.01" min="0" required'),2):kind=="time"?F("Stunden",I(x.h,"number",'step="0.1" min="0" required'),4):F("Betrag (€)",I(x.a,"number",'step="0.01" min="0" required'),4);
+  modal(`${L[0]} ${i!=null?"bearbeiten":"hinzufügen"}`,fg(F("Beschreibung",I(x.t,"text","required"),kind=="cost"?2:6)+amt+F(L[2],people(x.p),kind=="cost"?3:3)+F("Datum und Uhrzeit",I("","datetime-local"),3)),i!=null?"Änderungen speichern":`${L[0]} speichern`,i!=null&&`${L[0]} löschen`,`Diese ${L[0]} endgültig löschen?`)},
+ hist(vid,i){const v=vById(vid),e=i!=null?hist(v)[i]:{cat:[],works:[],o:[]},os=O.filter(o=>o.v==vid);
+  modal(i!=null?"Historieneintrag bearbeiten":"Neuer Historieneintrag",`<p class="sub" style="margin-bottom:10px">${vName(v)} · ${v.plate}</p>`
+   +fg(F("Datum *",I(e.t?new Date(e.t).toISOString().slice(0,10):"2026-12-15","date","required"),3)+F("Kilometerstand (km) *",I(e.km,"number",'min="0" placeholder="z. B. 125000" required'),3))
+   +`<h4>Kategorien *</h4><p class="hint" style="margin:0 0 6px">Mindestens eine Kategorie auswählen. Mehrfachauswahl möglich.</p>`+checks(Object.entries(CAT).map(([k,c])=>[k,`<span class="dots" style="background:${c[1]};margin:0"></span>${c[0]}`]),e.cat)
+   +`<h4>Durchgeführte Standardarbeiten</h4>`+checks(WORKS,e.works)
+   +`<h4>Beschreibung</h4><div class="fld"><textarea placeholder="Details zu den Arbeiten, verwendeten Teilen oder Auffälligkeiten …">${e.d||""}</textarea><p class="hint">Die Beschreibung kann später über die Suche gefunden werden.</p></div>`
+   +`<h4>Aufträge verknüpfen</h4>`+(os.length?checks(os.map(o=>[o.id,o.title,stBadge(o)]),e.o):'<p class="hint">Für dieses Fahrzeug sind noch keine Aufträge vorhanden.</p>'),
+   i!=null?"Änderungen speichern":"Eintrag speichern",i!=null&&"Löschen","Diesen Historieneintrag löschen? Die verknüpften Aufträge bleiben erhalten.")},
+ user(id){const u=id?uById(id):{};
+  modal(id?"Benutzer bearbeiten":"Benutzer anlegen",fg(F("Name",I(u.n,"text","required"),3)+F("E-Mail-Adresse",I(u.e,"email","required"),3)+F(id?"Neues Passwort":"Passwort",I("","password",id?"":"required"),2)+F("Passwort wiederholen",I("","password",id?"":"required"),2)+F("Rolle",S(Object.entries(ROLES),u.r||"customer"),2)),id?"Speichern":"Benutzer anlegen",id&&id!=1&&"Löschen","Benutzer wirklich löschen?")}
+};
+
+/* ---------- Seiten ---------- */
+const R={
+dashboard(){
+ const os=visO(),open=os.filter(o=>o.open);
+ return head("Dashboard","")+strip([["Fahrzeuge",vis().length,"","#/fahrzeuge"],["Offene Aufträge",open.length,"pos","#/auftraege"],["Geschlossene Aufträge",os.length-open.length,"","#/auftraege"],["Offene Einnahmen",eur(open.reduce((s,o)=>s+oTot(o).inc,0)),"","#/auftraege"]])
+ +`<div class="grid g2 fill"><div class="card tablecard"><h3 style="padding:12px 16px 8px;margin:0">Offene Aufträge</h3><table><thead><tr><th>Auftrag</th><th>Fahrzeug</th><th>Angelegt</th></tr></thead><tbody>${open.map(o=>`<tr ${go("#/auftrag/"+o.id)}><td><b>${o.title}</b></td><td>${vName(vById(o.v))} · ${vById(o.v).plate}</td><td>${o.date}</td></tr>`).join("")||'<tr><td colspan="3" class="empty">Keine offenen Aufträge</td></tr>'}</tbody></table></div>
+ <div class="card"><h3>Schnellzugriff</h3><div style="display:grid;gap:8px">${canEdit()?btn("+ Fahrzeug hinzufügen","p","FORMS.vehicle()"):""}<a class="btn" href="#/fahrzeuge">Fahrzeugliste</a><a class="btn" href="#/auftraege">Aufträge</a></div></div></div>`},
+
+fahrzeuge(){
+ const vs=vis(),os=visO(),rows=vs.filter(v=>(vName(v)+v.plate+v.vin).toLowerCase().includes(term.toLowerCase()));
+ return head("Fahrzeuge","",canEdit()?btn("+ Fahrzeug hinzufügen","p","FORMS.vehicle()"):"")
+ +strip([["Fahrzeuge",vs.length],["Offene Aufträge",os.filter(o=>o.open).length,"pos"],["Geschlossene Aufträge",os.filter(o=>!o.open).length]],`<div class="stat" style="display:flex;align-items:center;padding:0 10px"><input id="vf" type="search" placeholder="Fahrzeuge filtern …" value="${term}" style="width:100%;border:0;font:inherit;outline:0;background:none" oninput="term=this.value;render(true);const e=$('vf');e.focus();e.setSelectionRange(1e3,1e3)"></div>`)
+ +table([["Fahrzeug"],["Kennzeichen"],["FIN/VIN"],["Benutzer"],["Aufträge"]],rows.map(v=>{const n=O.filter(o=>o.v==v.id&&o.open).length;return `<tr ${go("#/fahrzeug/"+v.id)}><td><b>${ic("car")} ${vName(v)}</b></td><td>${v.plate||"–"}</td><td>${v.vin}</td><td>${v.user||"–"}</td><td><span class="badge ${n?"b-ok":"b-grey"}">${n} offen</span></td></tr>`}).join(""),canEdit()?"Noch keine Fahrzeuge vorhanden.":"Dir sind noch keine Fahrzeuge zugeordnet.")},
+
+fahrzeug(id){
+ const v=vById(id),t=tab.v||"hist",os=O.filter(o=>o.v==id),att=O.filter(o=>o.att.includes(+id));
+ const act=btn("PDF")+(canEdit()?btn("Bearbeiten","",`FORMS.vehicle(${id})`)+btn("Neuer Auftrag","p",`FORMS.order(${id})`):"");
+ let body;
+ if(t=="hist") body=historyView(v);
+ else if(t=="ord"){
+  const closed=tab.os=="closed",list=os.filter(o=>o.open!=closed);
+  body=`<div class="toolbar"><button class="chip ${closed?"":"on"}" onclick="tab.os='open';render(true)">Offen (${os.filter(o=>o.open).length})</button><button class="chip ${closed?"on":""}" onclick="tab.os='closed';render(true)">Geschlossen (${os.filter(o=>!o.open).length})</button></div>`
+   +`<div class="card tablecard fill"><table><thead><tr><th>Auftrag</th><th>Angelegt</th><th>Abgeschlossen</th><th>Status</th></tr></thead><tbody>${list.map(o=>`<tr ${go("#/auftrag/"+o.id)}><td><b>${o.title}</b></td><td>${o.date}</td><td>${o.closed||"–"}</td><td>${stBadge(o)}</td></tr>`).join("")||`<tr><td colspan="4" class="empty">Keine ${closed?"geschlossenen":"offenen"} Aufträge vorhanden.</td></tr>`}</tbody></table>
+   ${att.length?`<h4 style="padding:0 12px">Als Spender angehängt</h4><table><thead><tr><th>Auftrag</th><th>Für Fahrzeug</th><th>Angelegt</th><th>Status</th></tr></thead><tbody>${att.map(o=>`<tr ${go("#/auftrag/"+o.id)}><td><b>${o.title}</b></td><td>${vName(vById(o.v))}</td><td>${o.date}</td><td>${stBadge(o)}</td></tr>`).join("")}</tbody></table>`:""}</div>`;
+ } else body=`<div class="card fill" style="overflow:auto"><div class="kv">${[["Kennzeichen",v.plate||"–"],["FIN/VIN",v.vin],["Erstzulassung",v.reg],["Motoröl",v.oil],["Getriebeöl",v.gear],["Differentialöl",v.diff],["Kühlmittel",v.cool],["Kraftstoff",v.fuel],["Motorkennbuchstabe",v.code],["Benutzer",v.user||"–"]].map(([a,b])=>`<div><span>${a}</span><b>${b||"–"}</b></div>`).join("")}</div></div>`;
+ return head(`${ic("car")} ${vName(v)}`,`${v.plate||"Kein Kennzeichen"} · FIN/VIN: ${v.vin} · Benutzer: ${v.user||"–"}`,act)+money4(vTot(v))
+  +tabs("v",[["hist","Servicehistorie"],["ord",`Aufträge (${os.length})`],["data","Fahrzeugdaten"]],t)+body},
+
+auftraege(){
+ const closed=tab.s=="closed",all=visO(),list=all.filter(o=>o.open!=closed);
+ return head("Aufträge","")
+ +tabs("s",[["open",`Offen (${all.filter(o=>o.open).length})`],["closed",`Geschlossen (${all.filter(o=>!o.open).length})`]],closed?"closed":"open")
+ +table([["Auftrag"],["Fahrzeug"],["Angelegt"],["Abgeschlossen"],["Status"]],list.map(o=>`<tr ${go("#/auftrag/"+o.id)}><td><b>${o.title}</b></td><td>${vName(vById(o.v))} · ${vById(o.v).plate}</td><td>${o.date}</td><td>${o.closed||"–"}</td><td>${stBadge(o)}</td></tr>`).join(""),`Keine ${closed?"geschlossenen":"offenen"} Aufträge vorhanden.`)},
+
+auftrag(id){
+ const o=oById(id),v=vById(o.v),t=tab.o||"ov",ed=canEdit()&&o.open,tot=oTot(o);
+ const act=(canEdit()?btn("PDF"):"")+(ed?btn("Bearbeiten","",`FORMS.order(${v.id},${o.id})`)+btn("Auftrag abschließen","ok","if(confirm('Auftrag wirklich abschließen? Danach kann er nicht mehr bearbeitet werden.'))toast('Abgeschlossen (Prototyp)')"):"");
+ const lines=(kind,cols,rows,sumTxt,label,add)=>`<div class="toolbar"><b>${label}</b><span class="sub">${sumTxt}</span><span style="flex:1"></span>${ed?btn("+ "+add,"p",`FORMS.line('${kind}',${o.id})`):""}</div>`
+  +table([["Datum"],["Beschreibung"],["Person"],...cols,...(ed?[[""]]:[])],rows,`Noch keine ${label} erfasst.`);
+ const edit=(k,i)=>ed?`<td class="r"><button class="btn sm" onclick="FORMS.line('${k}',${o.id},${i})">Bearbeiten</button></td>`:"";
+ let body;
+ if(t=="ov") body=`<div class="grid g2e fill"><div class="card"><h3>Beschreibung</h3><p style="white-space:pre-wrap;margin:0">${o.desc||'<span class="sub">Keine Beschreibung.</span>'}</p></div>
+  <div class="card"><h3>Angehängte Fahrzeuge (${o.att.length})</h3>${o.att.length?`<ul class="todo">${o.att.map(a=>{const x=vById(a),tt=vTot(x);return `<li><div><a href="#/fahrzeug/${x.id}"><b>${vName(x)}</b></a><div class="sub">${x.plate} · EK ${eur(tt.ek)} · Einnahmen ${eur(tt.inc)} · ${hf(tt.h)}</div></div>${ed?btn("Lösen","sm","confirm('Fahrzeug von diesem Auftrag lösen?')&&toast('Gelöst (Prototyp)')"):""}</li>`}).join("")}</ul>`:'<div class="empty">Noch keine Fahrzeuge an diesen Auftrag angehängt.</div>'}
+  ${ed?`<div class="toolbar" style="margin-top:10px"><select style="flex:1">${V.filter(x=>x.id!=v.id&&!o.att.includes(x.id)).map(x=>`<option>${vName(x)} · ${x.plate} · FIN/VIN: ${x.vin}</option>`).join("")}</select>${btn("Anhängen","p","stub()")}</div>`:""}</div></div>`;
+ else if(t=="cost") body=lines("cost",[["EK","r"],["VK","r"]],o.costs.map((c,i)=>`<tr><td>${c.d}</td><td>${c.t}</td><td>${c.p}</td><td class="r">${eur(c.ek)}</td><td class="r">${eur(c.vk)}</td>${edit("cost",i)}</tr>`).join(""),"EK "+eur(tot.ek),"Ausgaben","Ausgabe hinzufügen");
+ else if(t=="time") body=lines("time",[["Stunden","r"]],o.times.map((c,i)=>`<tr><td>${c.d}</td><td>${c.t}</td><td>${c.p}</td><td class="r">${hf(c.h)}</td>${edit("time",i)}</tr>`).join(""),hf(tot.h),"Arbeitszeiten","Arbeitszeit hinzufügen");
+ else body=lines("inc",[["Betrag","r"]],o.incs.map((c,i)=>`<tr><td>${c.d}</td><td>${c.t}</td><td>${c.p}</td><td class="r">${eur(c.a)}</td>${edit("inc",i)}</tr>`).join(""),eur(tot.inc),"Einnahmen","Einnahme hinzufügen");
+ return head(`${o.title} ${stBadge(o)}`,`<a href="#/fahrzeug/${v.id}">${vName(v)}</a> · angelegt ${o.date}${o.open?"":" · abgeschlossen "+o.closed}`,act)
+  +(o.open?"":'<div class="alert">Dieser Auftrag ist abgeschlossen und schreibgeschützt. Ausgaben, Arbeitszeiten, Einnahmen und Auftragsdaten können nicht mehr geändert oder gelöscht werden.</div>')
+  +money4(tot)+tabs("o",[["ov","Übersicht"],["cost",`Ausgaben (${o.costs.length})`],["time",`Arbeitszeiten (${o.times.length})`],["inc",`Einnahmen (${o.incs.length})`]],t)+body},
+
+benutzer(){
+ const c=r=>U.filter(u=>u.r==r).length;
+ return head("Benutzer","",btn("+ Benutzer anlegen","p","FORMS.user()"))
+ +strip([["Benutzer",U.length],["Kunden",c("customer")],["Techniker",c("technician")],["Admins",c("admin")]])
+ +table([["Name"],["E-Mail"],["Rolle"],["Fahrzeuge"],[""]],U.map(u=>{const vs=V.filter(v=>v.user==u.n);return `<tr><td><b>${u.n}</b></td><td>${u.e}</td><td><span class="badge b-ok">${ROLES[u.r]}</span></td><td>${vs.map(v=>`<a href="#/fahrzeug/${v.id}">${vName(v)}</a>`).join(", ")||'<span class="sub">Noch keinem Fahrzeug zugeordnet.</span>'}</td><td class="r"><button class="btn sm" onclick="FORMS.user(${u.id})">Bearbeiten</button></td></tr>`}).join(""),"Noch keine Benutzer vorhanden.")}
+};
+
+/* Servicehistorie: Kilometerverlauf + eigene Eintragsliste */
+function historyView(v){
+ const all=hist(v),hc=tab.hc||"",hw=tab.hw||"",hq=(tab.hq||"").toLowerCase(),sel=tab.hs;
+ const rows=all.filter(e=>(!hc||e.cat.includes(hc))&&(!hw||e.works.includes(hw))&&(!hq||e.d.toLowerCase().includes(hq)));
+ const W=640,H=340,L=60,Rr=20,T=16,B=34,t0=all[0].t,max=Math.ceil(v.km*1.05/50000)*50000||50000;
+ const x=t=>L+(t-t0)/(TODAY-t0)*(W-L-Rr), y=k=>T+(1-k/max)*(H-T-B);
+ const grid=[0,1,2,3,4].map(g=>{const k=max/4*g;return `<line x1="${L}" x2="${W-Rr}" y1="${y(k)}" y2="${y(k)}" stroke="#e4e7ec"/><text x="${L-8}" y="${y(k)+4}" text-anchor="end" font-size="11" fill="#667085">${nf(k)}</text>`}).join("");
+ const years=[2023,2024,2025,2026].map(yr=>`<text x="${x(Date.UTC(yr,0,1))}" y="${H-10}" text-anchor="middle" font-size="11" fill="#667085">${yr}</text>`).join("");
+ const line=all.map(e=>`${x(e.t)},${y(e.km)}`).join(" "),la=all[all.length-1];
+ const dots=rows.map(e=>`<circle cx="${x(e.t)}" cy="${y(e.km)}" r="${sel===e.i?9:6}" fill="${CAT[e.cat[0]][1]}" stroke="#fff" stroke-width="2" style="cursor:pointer" onclick="tab.hs=${e.i};render(true)"><title>${dt(e.t)} · ${nf(e.km)} km\n${e.d}</title></circle>`).join("");
+ const perDay=(v.km-all[0].km)/((TODAY-t0)/864e5);
+ const badges=e=>e.cat.map(k=>`<span class="badge" style="background:${CAT[k][1]}22;color:${CAT[k][1]}">${CAT[k][0]}</span>`).join(" ");
+ const list=rows.map(e=>{const on=sel===e.i;return `<div class="entry ${on?"sel":""}" onclick="tab.hs=${e.i};render(true)"><div class="row"><b>${dt(e.t)} · ${nf(e.km)} km</b><span>${badges(e)}</span></div><div class="sub">${e.d}</div>${on?`<div class="tags">${e.works.map(w=>`<span class="badge b-grey">${WL[w]}</span>`).join("")}</div>${e.o.length?`<div style="margin-top:8px"><b>Verknüpfte Aufträge (${e.o.length})</b>${e.o.map(id=>`<div><a href="#/auftrag/${id}">${oById(id).title}</a> ${stBadge(oById(id))}</div>`).join("")}</div>`:""}${canEdit()?`<div style="margin-top:8px" onclick="event.stopPropagation()">${btn("Bearbeiten / Löschen","sm",`FORMS.hist(${v.id},${e.i})`)}</div>`:""}`:""}</div>`}).join("")||'<div class="entry sub">Keine Einträge für diese Filter gefunden. Die Kilometerkurve bleibt sichtbar.</div>';
+ const filtered=hc||hw||hq;
+ return `<div class="card hist fill"><div class="toolbar" style="margin-bottom:6px"><select onchange="tab.hc=this.value;tab.hs=null;render(true)"><option value="">Alle Kategorien</option>${Object.entries(CAT).map(([k,c])=>`<option value="${k}" ${hc==k?"selected":""}>${c[0]}</option>`).join("")}</select>
+ <select onchange="tab.hw=this.value;tab.hs=null;render(true)"><option value="">Alle Arbeiten</option>${WORKS.map(([k,l])=>`<option value="${k}" ${hw==k?"selected":""}>${l}</option>`).join("")}</select>
+ <input type="search" placeholder="Beschreibung durchsuchen" value="${tab.hq||""}" onchange="tab.hq=this.value;tab.hs=null;render(true)">${filtered?`<a onclick="tab.hc=tab.hw=tab.hq='';render(true)">Zurücksetzen</a>`:""}
+ <span class="sub">${rows.length} von ${all.length} Einträgen</span><span style="flex:1"></span>${canEdit()?btn("+ Neuer Historieneintrag","p",`FORMS.hist(${v.id})`):""}</div>
+ <div class="hbody"><div class="hchart"><div class="sub" style="margin-bottom:4px">Letzter Eintrag: <b style="color:var(--text)">${nf(la.km)} km</b> · Geschätzt für heute · ${dt(TODAY)}: <b style="color:var(--text)">ca. ${nf(v.km)} km</b> · Ø ${perDay.toFixed(1).replace(".",",")} km/Tag</div>
+ <div class="plot"><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:100%;display:block">${grid}${years}<polyline points="${line}" fill="none" stroke="#98a2b3" stroke-width="2"/><line x1="${x(la.t)}" y1="${y(la.km)}" x2="${x(TODAY)}" y2="${y(v.km)}" stroke="#98a2b3" stroke-width="2" stroke-dasharray="5 4"/>${dots}</svg></div>
+ <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px">${Object.values(CAT).map(c=>`<span class="sub"><span class="dots" style="background:${c[1]}"></span>${c[0]}</span>`).join("")}<span class="sub">- - Schätzung bis heute</span></div></div>
+ <div class="entries">${list}</div></div></div>`}
+
+/* ---------- Router, Login, Suche ---------- */
+const crumbMap={dashboard:["Dashboard"],fahrzeuge:["Fahrzeuge"],fahrzeug:["Fahrzeuge","Detail"],auftraege:["Aufträge"],auftrag:["Aufträge","Detail"],benutzer:["Benutzer"]};
+const navMap={fahrzeug:"fahrzeuge",auftrag:"auftraege"};
+function render(keep){
+ $("login").style.display=logged?"none":"flex";
+ if(!logged) return;
+ const [,page="dashboard",arg]=location.hash.split("/");
+ if(!R[page]||(page=="benutzer"&&role!="admin")) return location.hash="#/dashboard";
+ if(!keep&&last!=location.hash){tab=pend||{};pend=null;term=""}
+ last=location.hash;
+ $("view").innerHTML=R[page](arg);
+ document.querySelectorAll("[data-nav]").forEach(a=>a.classList.toggle("active",a.dataset.nav==(navMap[page]||page)));
+ $("crumbs").textContent=crumbMap[page].join(" › ");
+ $("cV").textContent=vis().length;$("cO").textContent=visO().filter(o=>o.open).length;
+ $("adminNav").style.display=role=="admin"?"":"none";
+ $("uName").textContent=me();$("uRole").textContent=ROLES[role];
+}
+function login(){role=$("roleSel").value;logged=true;location.hash="#/dashboard";render()}
+function logout(){logged=false;render()}
+let pend=null;
+function jump(h,t){hits.style.display="none";q.value="";pend=t||null;if(location.hash==h){tab=pend||{};pend=null;render(true)}else location.hash=h}
+const has=(s,...f)=>f.join(" ").toLowerCase().includes(s);
+function search(s){
+ const G=[];
+ const veh=vis().filter(v=>has(s,Object.values(v).join(" "))).map(v=>[ic("car")+vName(v),v.plate+" · "+v.vin,`jump('#/fahrzeug/${v.id}')`]);
+ const ord=visO().filter(o=>has(s,o.id,o.title,o.desc,o.date,vName(vById(o.v)),vById(o.v).plate,o.costs.map(c=>c.t+c.p).join(" "),o.times.map(c=>c.t+c.p).join(" "),o.incs.map(c=>c.t+c.p).join(" "))).map(o=>[ic("clip")+o.title,`Auftrag ${o.id} · ${vName(vById(o.v))}`,`jump('#/auftrag/${o.id}')`]);
+ const his=vis().flatMap(v=>hist(v).filter(e=>has(s,e.d,e.works.map(w=>WL[w]).join(" "),e.cat.map(c=>CAT[c][0]).join(" "),dt(e.t))).map(e=>[ic("wrench")+e.d,`Servicehistorie · ${vName(v)} · ${dt(e.t)}`,`jump('#/fahrzeug/${v.id}',{v:'hist',hs:${e.i}})`]));
+ const usr=role=="admin"?U.filter(u=>has(s,u.n,u.e,ROLES[u.r])).map(u=>[ic("users")+u.n,`${ROLES[u.r]} · ${u.e}`,`jump('#/benutzer')`]):[];
+ for(const [t,l] of [["Fahrzeuge",veh],["Aufträge",ord],["Servicehistorie",his],["Benutzer",usr]]) if(l.length) G.push(`<h5>${t}</h5>`+l.slice(0,5).map(([a,b,c])=>`<a onclick="${c}">${a} <small>${b}</small></a>`).join(""));
+ return G.join("")||"<a>Keine Treffer</a>"}
+const q=$("q"),hits=$("hits");
+q.oninput=()=>{const s=q.value.toLowerCase().trim();if(!s){hits.style.display="none";return}hits.innerHTML=search(s);hits.style.display="block"};
+
+addEventListener("hashchange",()=>render());render();
+</script>
+</body>
+</html>

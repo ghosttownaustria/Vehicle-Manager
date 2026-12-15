@@ -53,6 +53,7 @@
     {% endif %}
 
     {% if historyCurvePoints %}
+        <div class="history-layout">
         <div class="history-chart" data-history-chart hidden>
             <div class="history-chart-heading">
                 <h3>Kilometerverlauf</h3>
@@ -87,6 +88,7 @@
         <script type="application/json" data-history-categories>{{ serviceCategories|tojson }}</script>
         <script type="application/json" data-history-curve>{{ historyCurvePoints|tojson }}</script>
         <script type="application/json" data-history-projection>{{ historyProjection|tojson }}</script>
+        <div class="history-entries-col">
         {% if not historyTotal %}
             <p class="empty history-no-results">Noch keine Servicehistorie vorhanden. Die Kilometerkurve zeigt die erfassten Tankstände.</p>
         {% elif not historyEntries %}
@@ -163,6 +165,8 @@
                     </article>
                 </details>
             {% endfor %}
+        </div>
+        </div>
         </div>
         <dialog class="history-dialog" id="history-entry-dialog" aria-label="Historieneintrag">
             <div class="history-dialog-toolbar">

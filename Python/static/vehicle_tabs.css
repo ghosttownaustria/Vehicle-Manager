@@ -1,7 +1,12 @@
-.vehicle-tabs { min-width: 0; }
+.vehicle-tabs { min-width: 0; display: flex; flex-direction: column; }
+.vehicle-tabs > .tab-panel { flex: 1 1 0; min-height: 0; overflow: auto; display: grid; gap: 14px; align-content: start; }
+/* Panels mit eigenen Scroll-Boxen (Historie, Aufträge) scrollen selbst nicht */
+.vehicle-tabs > .tab-panel[data-panel-flex]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; gap: 0; }
+@media (max-width: 900px) { .vehicle-tabs > .tab-panel, .vehicle-tabs > .tab-panel[data-panel-flex]:not([hidden]) { overflow: visible; } }
 .vehicle-tab-bar {
     width: 100%;
     flex-wrap: nowrap;
+    flex: none;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: thin;
@@ -9,14 +14,17 @@
 .vehicle-tab-bar .tab {
     flex: 0 0 auto;
     border: 0;
+    border-bottom: 2px solid transparent;
     background: none;
     font: inherit;
     font-weight: 700;
+    border-radius: 0;
     cursor: pointer;
     white-space: nowrap;
     -webkit-appearance: none;
     appearance: none;
 }
+.vehicle-tab-bar .tab.active { border-bottom-color: var(--primary); }
 .vehicle-tab-bar .tab:focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
@@ -30,3 +38,8 @@
     .vehicle-tab-bar { margin-bottom: 14px; }
     .dashboard-card .card-header h2 { font-size: 1.05rem; }
 }
+.overview-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.overview-col { display: grid; gap: 14px; min-width: 0; }
+.vehicle-tab-bar { overflow-y: hidden; }
+@media (max-width: 900px) { .overview-grid { grid-template-columns: 1fr; } }
+.dashboard-card { padding: 16px; }

@@ -1,11 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Fahrzeuge · Vehicle Manager{% endblock %}
+{% block mainclass %} locked{% endblock %}
 {% block content %}
 <div class="page-header">
-    <div>
-        <h1>Fahrzeuge</h1>
-        <p>Alle Fahrzeuge und ihre aktuellen Aufträge auf einen Blick.</p>
-    </div>
+    <h1>Fahrzeuge</h1>
     {% if currentUser.canModifyVehicles %}
         <div class="actions">
             <a class="btn btn-primary" href="{{ url_for('addVehicle') }}">Fahrzeug hinzufügen</a>
@@ -13,44 +11,32 @@
     {% endif %}
 </div>
 
-<div class="grid" style="margin-bottom: 22px">
-    <div class="stat span-4">
-        <div class="stat-label">Fahrzeuge</div>
-        <div class="stat-value">{{ vehicles|length }}</div>
-    </div>
-    <div class="stat span-4">
-        <div class="stat-label">Offene Aufträge</div>
-        <div class="stat-value positive">{{ openOrderCount }}</div>
-    </div>
-    <div class="stat span-4">
-        <div class="stat-label">Geschlossene Aufträge</div>
-        <div class="stat-value">{{ closedOrderCount }}</div>
+<div class="strip strip-filter">
+    <div class="stat"><div class="stat-label">Fahrzeuge</div><div class="stat-value">{{ vehicles|length }}</div></div>
+    <div class="stat"><div class="stat-label">Offene Aufträge</div><div class="stat-value positive">{{ openOrderCount }}</div></div>
+    <div class="stat"><div class="stat-label">Geschlossene Aufträge</div><div class="stat-value">{{ closedOrderCount }}</div></div>
+    <div class="stat strip-filter-box">
+        <input type="search" id="vehicle-filter" placeholder="Fahrzeuge filtern …" aria-label="Fahrzeuge filtern" autocomplete="off">
     </div>
 </div>
 
-<div class="card">
-    <div class="card-header">
-        <h2>Fahrzeugliste</h2>
-    </div>
+<div class="card tablecard fill">
     {% if vehicles %}
-        <div class="list">
-            {% for vehicle in vehicles %}
-                {% set open_count = vehicle.orders|selectattr('isClosed', 'equalto', false)|list|length %}
-                <a class="list-item" href="{{ url_for('vehicle', vehicleId=vehicle.id) }}">
-                    <div>
-                        <div class="list-title">{{ vehicleName(vehicle, 'list') }}</div>
-                        <div class="list-meta">
-                            {{ vehicle.licensePlate or 'Kein Kennzeichen' }}
-                            · FIN/VIN: {{ vehicle.vin or '–' }}
-                            · Benutzer: {{ vehicle.assignedUsers|userList }}
-                        </div>
-                    </div>
-                    <span class="badge {{ 'badge-open' if open_count else 'badge-closed' }}">
-                        {{ open_count }} offen
-                    </span>
-                </a>
-            {% endfor %}
-        </div>
+    <table id="vehicle-table">
+        <thead><tr><th>Fahrzeug</th><th>Kennzeichen</th><th>FIN/VIN</th><th>Benutzer</th><th>Aufträge</th></tr></thead>
+        <tbody>
+        {% for vehicle in vehicles %}
+            {% set open_count = vehicle.orders|selectattr('isClosed', 'equalto', false)|list|length %}
+            <tr data-href="{{ url_for('vehicle', vehicleId=vehicle.id) }}">
+                <td><a href="{{ url_for('vehicle', vehicleId=vehicle.id) }}" class="list-title">{{ vehicleName(vehicle, 'list') }}</a></td>
+                <td>{{ vehicle.licensePlate or '–' }}</td>
+                <td>{{ vehicle.vin or '–' }}</td>
+                <td>{{ vehicle.assignedUsers|userList }}</td>
+                <td><span class="badge {{ 'badge-open' if open_count else 'badge-closed' }}">{{ open_count }} offen</span></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
     {% else %}
         <div class="empty">
             {% if currentUser.canModifyVehicles %}
@@ -62,4 +48,12 @@
         </div>
     {% endif %}
 </div>
+<script>
+    document.getElementById("vehicle-filter")?.addEventListener("input", event => {
+        const term = event.target.value.trim().toLowerCase();
+        for (const row of document.querySelectorAll("#vehicle-table tbody tr")) {
+            row.hidden = term && !row.textContent.toLowerCase().includes(term);
+        }
+    });
+</script>
 {% endblock %}

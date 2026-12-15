@@ -8,6 +8,7 @@ from functools import wraps
 from flask import (
     Flask,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -1242,6 +1243,81 @@ def orders():
     )
 
 
+@app.route("/search")
+@loginRequired
+def search():
+    """Quick search over everything the current user may see."""
+    term = request.args.get("q", "").strip().lower()
+    if not term:
+        return jsonify([])
+
+    def matches(*values):
+        return term in " ".join(str(value) for value in values if value).lower()
+
+    categoryLabels = {item["value"]: item["label"] for item in SERVICE_CATEGORIES}
+    workLabels = dict(STANDARD_WORK_OPTIONS)
+    limit = 6
+    vehicleHits, orderHits, historyHits, userHits = [], [], [], []
+
+    for item in visibleVehicles():
+        owners = " ".join(user.displayName or "" for user in item.assignedUsers)
+        if matches(
+            item.brand, item.model, item.licensePlate, item.vin,
+            item.firstRegistration, item.engineOil, item.gearboxOil,
+            item.diffOil, item.coolant, item.fuel, item.engineCode, owners,
+        ):
+            vehicleHits.append({
+                "label": item.displayName or "Unbenanntes Fahrzeug",
+                "meta": f"{item.licensePlate or 'Kein Kennzeichen'} · {item.vin or '–'}",
+                "url": url_for("vehicle", vehicleId=item.id),
+            })
+        for entry in item.serviceHistory:
+            if matches(
+                entry.description, entry.date.strftime("%d.%m.%Y"),
+                " ".join(categoryLabels.get(value, value) for value in entry.categories or []),
+                " ".join(workLabels.get(value, value) for value in entry.works or []),
+                entry.engineOil, entry.gearboxOil, entry.diffOil,
+            ):
+                historyHits.append({
+                    "label": (entry.description or "Historieneintrag").splitlines()[0][:80],
+                    "meta": f"{item.displayName} · {entry.date.strftime('%d.%m.%Y')} · {entry.mileage} km",
+                    "url": url_for("vehicle", vehicleId=item.id, _anchor=f"history-entry-{entry.id}"),
+                })
+
+    for item in visibleOrdersQuery().all():
+        lines = [*item.costs, *item.times, *item.incomes]
+        if matches(
+            item.id, item.title, item.description,
+            item.date.strftime("%d.%m.%Y") if item.date else "",
+            item.vehicle.displayName, item.vehicle.licensePlate,
+            " ".join(f"{line.description} {line.person}" for line in lines),
+        ):
+            orderHits.append({
+                "label": item.title or "Auftrag",
+                "meta": f"{item.vehicle.displayName} · {'geschlossen' if item.isClosed else 'offen'}",
+                "url": url_for("order", orderId=item.id),
+            })
+
+    if isCurrentUserAdmin():
+        for item in User.query.order_by(User.name, User.email).all():
+            if matches(item.name, item.email, item.roleLabel):
+                userHits.append({
+                    "label": item.displayName,
+                    "meta": f"{item.roleLabel} · {item.email}",
+                    "url": url_for("users"),
+                })
+
+    groups = [
+        {"title": title, "items": hits[:limit]}
+        for title, hits in (
+            ("Fahrzeuge", vehicleHits), ("Aufträge", orderHits),
+            ("Servicehistorie", historyHits), ("Benutzer", userHits),
+        )
+        if hits
+    ]
+    return jsonify(groups)
+
+
 @app.route("/users", methods=["GET", "POST"])
 @loginRequired
 def users():
@@ -1928,7 +2004,14 @@ def order(orderId):
 
         db.session.commit()
         flash(message, "success")
-        return redirect(url_for("order", orderId=orderItem.id))
+        anchor = next((
+            value for key, value in (
+                ("cost_submit", "order-costs"),
+                ("time_submit", "order-times"),
+                ("income_submit", "order-incomes"),
+            ) if key in request.form
+        ), None)
+        return redirect(url_for("order", orderId=orderItem.id, _anchor=anchor))
 
     orderItem.lastOpenedAt = datetime.now()
     db.session.commit()
@@ -2085,7 +2168,7 @@ def editCost(costId):
         cost.date = parseFormDate(request.form.get("date"))
         db.session.commit()
         flash("Position wurde gespeichert.", "success")
-        return redirect(url_for("order", orderId=cost.order.id))
+        return redirect(url_for("order", orderId=cost.order.id, _anchor="order-costs"))
 
     userOptions = staffUsers()
     return render_template(
@@ -2113,7 +2196,7 @@ def editTime(timeId):
         workTime.isBillable = "isBillable" in request.form
         db.session.commit()
         flash("Arbeitszeit wurde gespeichert.", "success")
-        return redirect(url_for("order", orderId=workTime.order.id))
+        return redirect(url_for("order", orderId=workTime.order.id, _anchor="order-times"))
 
     userOptions = staffUsers()
     return render_template(
@@ -2140,7 +2223,7 @@ def editIncome(incomeId):
         income.date = parseFormDate(request.form.get("date"))
         db.session.commit()
         flash("Einnahme wurde gespeichert.", "success")
-        return redirect(url_for("order", orderId=income.order.id))
+        return redirect(url_for("order", orderId=income.order.id, _anchor="order-incomes"))
 
     userOptions = staffUsers()
     return render_template(

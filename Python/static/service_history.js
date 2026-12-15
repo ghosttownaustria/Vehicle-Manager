@@ -308,7 +308,6 @@
     );
     chart.hidden = false;
     draw();
-    fallback.hidden = !printView;
     function openAnchor() {
         if (printView || dialog.open) return;
         const item = entries.find(entry => `#history-entry-${entry.id}` === window.location.hash);

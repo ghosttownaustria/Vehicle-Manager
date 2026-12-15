@@ -65,8 +65,9 @@ class InvoiceTests(unittest.TestCase):
         )
         db.session.commit()
         html = self.client.get(f"/order/{self.order.id}").get_data(as_text=True)
-        self.assertIn("Arbeitszeit (tatsächlich)", html)
-        self.assertIn("Arbeitszeit (verrechnet)", html)
+        # Kennzahlenleiste: tatsächliche Stunden mit verrechneten daneben.
+        self.assertIn('<div class="stat-label">Arbeitszeit</div>', html)
+        self.assertIn("· 1,50 h verrechnet", html)
         self.assertIn("3,50 h tatsächlich · 1,50 h verrechnet", html)
 
     def test_new_work_time_is_billable_by_default(self):

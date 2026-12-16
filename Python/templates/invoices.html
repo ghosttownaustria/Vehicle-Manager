@@ -6,7 +6,16 @@
 <div class="page-header">
     <h1>Rechnungen</h1>
 </div>
+<div class="tabs">
+    {% for key, label in [('open', 'Offen'), ('archive', 'Offen/Archiv'), ('paid', 'Bezahlt')] %}
+    <a class="tab {{ 'active' if status == key }}" href="{{ url_for('invoices', status=None if key == 'open' else key) }}">
+        {{ label }} ({{ tabs[key]|length }})
+    </a>
+    {% endfor %}
+</div>
+
 <div class="card tablecard fill">
-    {{ invoiceTable(invoices, 'list') }}
+    {% set emptyTexts = {'open': 'Keine offenen Rechnungen vorhanden.', 'archive': 'Keine offenen Rechnungen zu geschlossenen Aufträgen.', 'paid': 'Keine bezahlten Rechnungen vorhanden.'} %}
+    {{ invoiceTable(tabs[status], 'list' if status == 'open' else status, emptyText=emptyTexts[status]) }}
 </div>
 {% endblock %}

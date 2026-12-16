@@ -196,7 +196,7 @@ class InvoiceTests(unittest.TestCase):
             self.assertNotIn(f'name="{name}"', html)
         self.order.vehicle.assignedUsers = [User.query.one()]
         db.session.commit()
-        for url in ("/invoices", f"/order/{self.order.id}", "/users/1"):
+        for url in ("/invoices?status=paid", f"/order/{self.order.id}", "/users/1"):
             self.assertIn(f"/invoice/{invoice.id}/pdf", self.client.get(url).get_data(as_text=True))
 
         self.client.post(f"/invoice/{invoice.id}/paid")
@@ -209,6 +209,44 @@ class InvoiceTests(unittest.TestCase):
             self.client.post(f"/invoice/{invoice.id}/paid", data={"isPaid": "on"})
         self.assertEqual(Income.query.count(), 1)
         self.assertFalse(second.isPaid)
+
+    def test_payment_date_tabs_and_cancel(self):
+        invoice = self.createInvoice()
+        url = f"/invoice/{invoice.id}/pdf"
+        self.assertIn(url, self.client.get("/invoices").get_data(as_text=True))
+        self.client.post(f"/invoice/{invoice.id}/paid", data={"isPaid": "on", "paidAt": "2026-01-02T13:45"})
+        self.assertEqual(Income.query.one().date.isoformat(), "2026-01-02T13:45:00")
+        self.assertNotIn(url, self.client.get("/invoices").get_data(as_text=True))
+        self.assertIn(url, self.client.get("/invoices?status=paid").get_data(as_text=True))
+        self.client.post(f"/invoice/{invoice.id}/cancel")
+        self.assertEqual((Invoice.query.count(), Income.query.count()), (0, 0))
+        self.assertFalse(self.order.costs[0].isPaid)
+
+    def test_closed_order_locks_invoices(self):
+        invoice = self.createInvoice()
+        self.assertIn("noch offen", self.client.get(f"/order/{self.order.id}").get_data(as_text=True))
+        self.client.post(f"/invoice/{invoice.id}/paid", data={"isPaid": "on"})
+        self.order.isClosed = True
+        db.session.commit()
+        self.client.post(f"/invoice/{invoice.id}/paid")
+        self.client.post(f"/invoice/{invoice.id}/cancel")
+        self.assertTrue(invoice.isPaid)
+        self.assertEqual((Invoice.query.count(), Income.query.count()), (1, 1))
+        self.assertIn('disabled title="Auftrag ist geschlossen"', self.client.get("/invoices?status=paid").get_data(as_text=True))
+
+    def test_close_dialog_requires_confirmation_per_warning(self):
+        checkbox = '<input type="checkbox" required>'
+        url = f"/order/{self.order.id}"
+        self.assertIn("im Minus", self.client.get(url).get_data(as_text=True))
+        self.createInvoice()
+        self.assertEqual(self.client.get(url).get_data(as_text=True).count(checkbox), 2)
+
+    def test_open_invoices_of_closed_orders_are_archived(self):
+        url = f"/invoice/{self.createInvoice().id}/pdf"
+        self.order.isClosed = True
+        db.session.commit()
+        self.assertNotIn(url, self.client.get("/invoices").get_data(as_text=True))
+        self.assertIn(url, self.client.get("/invoices?status=archive").get_data(as_text=True))
 
     def test_invoices_survive_backup_and_vehicle_delete(self):
         import tempfile

@@ -2865,10 +2865,13 @@ def addSpareParts(orderId):
 def invoices():
     if not canModifyVehicleData():
         return accessDeniedRedirect()
-    return render_template(
-        "invoices.html",
-        invoices=Invoice.query.order_by(Invoice.id.desc()).all(),
-    )
+    tabs = {"open": [], "archive": [], "paid": []}
+    for invoice in Invoice.query.order_by(Invoice.id.desc()):
+        tab = "paid" if invoice.isPaid else "archive" if invoice.order.isClosed else "open"
+        tabs[tab].append(invoice)
+    status = request.args.get("status")
+    status = status if status in tabs else "open"
+    return render_template("invoices.html", tabs=tabs, status=status)
 
 
 @app.route("/invoice/<int:invoiceId>/pdf")
@@ -2901,7 +2904,7 @@ def setInvoicePaid(invoiceId):
                 "danger",
             )
         else:
-            invoice.paidAt = datetime.now()
+            invoice.paidAt = parseFormDate(request.form.get("paidAt"))
             invoice.income = Income(
                 description=f"Rechnung Nr. {invoice.id}",
                 amount=invoice.amount,
@@ -2911,6 +2914,8 @@ def setInvoicePaid(invoiceId):
             )
             db.session.commit()
             flash("Rechnung als bezahlt markiert, Einnahme wurde gebucht.", "success")
+    elif not wantsPaid and invoice.isPaid and orderItem.isClosed:
+        flash("Auftrag ist geschlossen, die Rechnung kann nicht mehr geöffnet werden.", "danger")
     elif not wantsPaid and invoice.isPaid:
         income, invoice.income, invoice.paidAt = invoice.income, None, None
         if income:
@@ -2918,12 +2923,37 @@ def setInvoicePaid(invoiceId):
         db.session.commit()
         flash("Zahlung zurückgenommen, die Einnahme wurde entfernt.", "info")
 
+    return invoiceRedirect(orderItem)
+
+
+@app.route("/invoice/<int:invoiceId>/cancel", methods=["POST"])
+@loginRequired
+def cancelInvoice(invoiceId):
+    """Delete the invoice and its booked income; its items become billable again."""
+    invoice = Invoice.query.get_or_404(invoiceId)
+    orderItem = invoice.order
+    if not canModifyVehicleData() or not canAccessOrder(orderItem):
+        return accessDeniedRedirect()
+
+    if orderItem.isClosed:
+        flash("Auftrag ist geschlossen, die Rechnung kann nicht mehr storniert werden.", "danger")
+        return invoiceRedirect(orderItem)
+
+    if invoice.income:
+        db.session.delete(invoice.income)
+    db.session.delete(invoice)
+    db.session.commit()
+    flash("Rechnung storniert.", "info")
+    return invoiceRedirect(orderItem)
+
+
+def invoiceRedirect(orderItem):
     back = request.args.get("back", "")
     if back == "order":
         return redirect(url_for("order", orderId=orderItem.id, _anchor="order-invoices"))
     if back.isdecimal():
         return redirect(url_for("userDetail", userId=int(back), _anchor="user-invoices"))
-    return redirect(url_for("invoices"))
+    return redirect(url_for("invoices", status=back if back in ("paid", "archive") else None))
 
 
 def loadServicePlanContext(vehicleItem):

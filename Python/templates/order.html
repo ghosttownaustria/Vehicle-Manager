@@ -27,10 +27,7 @@
         {% endif %}
         {% if currentUser.canModifyVehicles and not order.isClosed %}
             <a class="btn btn-secondary" href="{{ url_for('editOrder', orderId=order.id) }}">Bearbeiten</a>
-            <form method="post" action="{{ url_for('closeOrder', orderId=order.id) }}"
-                  onsubmit="return confirm('Auftrag wirklich abschließen? Danach kann er nicht mehr bearbeitet werden.')">
-                <button class="btn btn-success" type="submit">Auftrag abschließen</button>
-            </form>
+            <button type="button" class="btn btn-success" data-modal-open="dialog-close">Auftrag abschließen</button>
         {% endif %}
     </div>
 </div>
@@ -296,6 +293,21 @@
     </div>
     {% endif %}
 </div>
+
+{% if currentUser.canModifyVehicles and not order.isClosed %}
+<dialog class="modal" id="dialog-close" aria-label="Auftrag abschließen">
+    <form method="post" action="{{ url_for('closeOrder', orderId=order.id) }}">
+        <div class="modal-head"><h2>Auftrag abschließen</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
+        <div class="modal-body">
+            {% set openInvoices = order.invoices|rejectattr('isPaid')|list|length %}
+            {% if openInvoices %}<div class="alert alert-warning">Achtung: {{ openInvoices }} Rechnung(en) zu diesem Auftrag noch offen!<br><label><input type="checkbox" required> Trotzdem abschließen</label></div>{% endif %}
+            {% if result < 0 %}<div class="alert alert-warning">Achtung: Der Auftrag ist im Minus ({{ result|currency }} €)!<br><label><input type="checkbox" required> Trotzdem abschließen</label></div>{% endif %}
+            <p>Auftrag wirklich abschließen? Danach kann er nicht mehr bearbeitet werden.</p>
+        </div>
+        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-success" type="submit">Auftrag abschließen</button></div>
+    </form>
+</dialog>
+{% endif %}
 
 {% if currentUser.canModifyVehicles and not order.isClosed %}
 <dialog class="modal" id="dialog-description" aria-label="Beschreibung bearbeiten">

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_filter_box.html" import filterBox %}
 {% block title %}Ersatzteile · Vehicle Manager{% endblock %}
 {% block head %}<script src="{{ url_for('static', filename='cost_markup.js') }}" defer></script>{% endblock %}
 {% block mainclass %} locked{% endblock %}
@@ -7,6 +8,10 @@
     <h1>Ersatzteile</h1>
     <div class="actions"><button type="button" class="btn btn-primary" data-modal-open="dialog-part">Ersatzteil hinzufügen</button></div>
 </div>
+<div class="strip strip-filter">
+    {{ filterBox("Ersatzteile") }}
+</div>
+
 <div class="card tablecard fill">
     {% if parts %}
         <table>
@@ -57,7 +62,7 @@
         </div>
         <div class="modal-foot">
             {% if cost %}<button class="btn btn-danger" type="submit" form="delete-part-{{ cost.id }}">Löschen</button>{% endif %}
-            <span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit">Speichern</button>
+            <span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-secondary" type="submit">Speichern</button>
         </div>
     </form>
 </dialog>

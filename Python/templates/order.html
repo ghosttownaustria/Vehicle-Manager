@@ -211,7 +211,7 @@
 
     <div class="tab-panel" id="order-costs" role="tabpanel" aria-labelledby="tab-button-costs" data-tab-panel="costs" hidden data-panel-flex>
         <div class="toolbar"><strong>EK {{ directCost|currency }} €</strong><span class="top-spacer"></span>
-            {% if currentUser.canModifyVehicles and not order.isClosed %}<button type="button" class="btn btn-primary btn-sm" data-modal-open="dialog-cost">Position hinzufügen</button> <button type="button" class="btn btn-secondary btn-sm" data-modal-open="dialog-parts">Standardteile hinzufügen</button>{% endif %}
+            {% if currentUser.canModifyVehicles and not order.isClosed %}<button type="button" class="btn btn-secondary btn-sm" data-modal-open="dialog-cost">Position hinzufügen</button> <button type="button" class="btn btn-secondary btn-sm" data-modal-open="dialog-parts">Standardteile hinzufügen</button>{% endif %}
         </div>
         <div class="card tablecard fill">
     {% if costs %}
@@ -316,7 +316,7 @@
         <div class="modal-body">
             <div class="field"><label for="overview-description">Beschreibung</label><textarea id="overview-description" name="description" rows="12">{{ order.description or '' }}</textarea></div>
         </div>
-        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit">Speichern</button></div>
+        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-secondary" type="submit">Speichern</button></div>
     </form>
 </dialog>
 
@@ -346,7 +346,7 @@
                 <input type="datetime-local" name="date">
             </div>
         </div>
-        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit" name="cost_submit">Position speichern</button></div>
+        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-secondary" type="submit" name="cost_submit">Position speichern</button></div>
     </form>
 </dialog>
 <dialog class="modal" id="dialog-parts" aria-label="Standardteile hinzufügen">
@@ -386,7 +386,7 @@
             <div class="empty">Noch keine Ersatzteile angelegt. <a href="{{ url_for('spareParts') }}">Ersatzteile anlegen</a></div>
         {% endif %}
         </div>
-        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button>{% if spareParts %}<button class="btn btn-primary" type="submit">Ausgewählte hinzufügen</button>{% endif %}</div>
+        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button>{% if spareParts %}<button class="btn btn-secondary" type="submit">Ausgewählte hinzufügen</button>{% endif %}</div>
     </form>
 </dialog>
 <dialog class="modal" id="dialog-time" aria-label="Arbeitszeit hinzufügen">
@@ -417,7 +417,7 @@
                 <label><input type="checkbox" name="isBillable" checked> Wird verrechnet</label>
             </div>
         </div>
-        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit" name="time_submit">Arbeitszeit speichern</button></div>
+        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-secondary" type="submit" name="time_submit">Arbeitszeit speichern</button></div>
     </form>
 </dialog>
 <dialog class="modal" id="dialog-income" aria-label="Einnahme hinzufügen">
@@ -445,7 +445,7 @@
                 <input type="datetime-local" name="date">
             </div>
         </div>
-        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit" name="income_submit">Einnahme speichern</button></div>
+        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-secondary" type="submit" name="income_submit">Einnahme speichern</button></div>
     </form>
 </dialog>
 {% for item in costs %}
@@ -466,7 +466,7 @@
             {% include "_person_select.html" %}
             <div class="field"><label>Datum und Uhrzeit</label><input type="datetime-local" name="date" value="{{ item.date.strftime('%Y-%m-%dT%H:%M') if item.date else '' }}"></div>
         </div>
-        <div class="modal-foot"><button class="btn btn-danger" type="submit" form="delete-cost-{{ item.id }}">Löschen</button><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit">Änderungen speichern</button></div>
+        <div class="modal-foot"><button class="btn btn-danger" type="submit" form="delete-cost-{{ item.id }}">Löschen</button><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-secondary" type="submit">Änderungen speichern</button></div>
     </form>
 </dialog>
 <form id="delete-cost-{{ item.id }}" method="post" action="{{ url_for('deleteCost', costId=item.id) }}" onsubmit="return confirm('Diese Position endgültig löschen?')"></form>
@@ -488,7 +488,7 @@
             <div class="field"><label>Datum und Uhrzeit</label><input type="datetime-local" name="date" value="{{ item.date.strftime('%Y-%m-%dT%H:%M') if item.date else '' }}"></div>
             <div class="field"><label><input type="checkbox" name="isBillable"{% if item.isBillable %} checked{% endif %}> Wird verrechnet</label></div>
         </div>
-        <div class="modal-foot"><button class="btn btn-danger" type="submit" form="delete-time-{{ item.id }}">Löschen</button><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit">Änderungen speichern</button></div>
+        <div class="modal-foot"><button class="btn btn-danger" type="submit" form="delete-time-{{ item.id }}">Löschen</button><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-secondary" type="submit">Änderungen speichern</button></div>
     </form>
 </dialog>
 <form id="delete-time-{{ item.id }}" method="post" action="{{ url_for('deleteTime', timeId=item.id) }}" onsubmit="return confirm('Diese Arbeitszeit endgültig löschen?')"></form>
@@ -509,7 +509,7 @@
             {% include "_person_select.html" %}
             <div class="field"><label>Datum und Uhrzeit</label><input type="datetime-local" name="date" value="{{ item.date.strftime('%Y-%m-%dT%H:%M') if item.date else '' }}"></div>
         </div>
-        <div class="modal-foot"><button class="btn btn-danger" type="submit" form="delete-income-{{ item.id }}">Löschen</button><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit">Änderungen speichern</button></div>
+        <div class="modal-foot"><button class="btn btn-danger" type="submit" form="delete-income-{{ item.id }}">Löschen</button><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-secondary" type="submit">Änderungen speichern</button></div>
     </form>
 </dialog>
 <form id="delete-income-{{ item.id }}" method="post" action="{{ url_for('deleteIncome', incomeId=item.id) }}" onsubmit="return confirm('Diese Einnahme endgültig löschen?')"></form>

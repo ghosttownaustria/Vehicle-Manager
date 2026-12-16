@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_filter_box.html" import filterBox %}
 {% block title %}Aufträge · Vehicle Manager{% endblock %}
 {% block mainclass %} locked{% endblock %}
 {% block content %}
@@ -7,6 +8,10 @@
     {% if currentUser.canModifyVehicles %}
         <div class="actions"><button type="button" class="btn btn-primary" data-modal-open="new-order-dialog">Auftrag anlegen</button></div>
     {% endif %}
+</div>
+
+<div class="strip strip-filter">
+    {{ filterBox("Aufträge") }}
 </div>
 
 <div class="tabs">

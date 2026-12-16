@@ -11,7 +11,7 @@
     <form method="post">
         {% include "_vehicle_fields.html" %}
         <div class="actions" style="margin-top: 24px">
-            <button class="btn btn-primary" type="submit">Änderungen speichern</button>
+            <button class="btn btn-secondary" type="submit">Änderungen speichern</button>
             <a class="btn btn-secondary" href="{{ url_for('vehicle', vehicleId=vehicle.id) }}">Abbrechen</a>
         </div>
     </form>

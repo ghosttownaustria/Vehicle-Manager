@@ -24,14 +24,14 @@
                     <button type="submit" class="btn btn-secondary btn-sm" {{ locked }}>Stornieren</button>
                 </form>
                 {% else %}
-                <button type="button" class="btn btn-primary btn-sm" data-modal-open="pay-invoice-{{ invoice.id }}">Bezahlt</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-modal-open="pay-invoice-{{ invoice.id }}">Bezahlt</button>
                 <dialog class="modal" id="pay-invoice-{{ invoice.id }}" aria-label="Rechnung bezahlt" style="text-align: left">
                     <form method="post" action="{{ url_for('setInvoicePaid', invoiceId=invoice.id, back=back) }}">
                         <div class="modal-head"><h2>Rechnung Nr. {{ invoice.id }} bezahlt</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
                         <div class="modal-body">
                             <div class="field"><label for="paid-at-{{ invoice.id }}">Bezahlt am</label><input id="paid-at-{{ invoice.id }}" type="datetime-local" name="paidAt"><div class="hint">Leer lassen, um den aktuellen Zeitpunkt zu verwenden.</div></div>
                         </div>
-                        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit" name="isPaid" value="on">Als bezahlt speichern</button></div>
+                        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-secondary" type="submit" name="isPaid" value="on">Als bezahlt speichern</button></div>
                     </form>
                 </dialog>
                 {% endif %}

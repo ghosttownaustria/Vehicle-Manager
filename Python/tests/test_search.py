@@ -46,9 +46,11 @@ class SearchTests(unittest.TestCase):
 
     def test_admin_finds_all_kinds(self):
         self.assertIn("Fahrzeuge", self.search(self.admin, "foreign"))
-        self.assertIn("Aufträge", self.search(self.admin, "zahnriemen"))
+        self.assertIn("Aufträge", self.search(self.admin, "bremsen"))
+        self.assertEqual(self.search(self.admin, "zahnriemen"), {})  # Positionen werden nicht gesucht
         self.assertIn("Servicehistorie", self.search(self.admin, "kühler"))
         self.assertIn("Benutzer", self.search(self.admin, "kurt"))
+        self.assertIn("Aufträge", self.search(self.admin, "kurt"))  # Auftrag an Kurts Fahrzeug
 
     def test_customer_only_sees_own_data_and_no_users(self):
         self.assertEqual(self.search(self.customer, "foreign"), {})

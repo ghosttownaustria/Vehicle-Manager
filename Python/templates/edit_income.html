@@ -30,7 +30,7 @@
                    value="{{ income.date.strftime('%Y-%m-%dT%H:%M') if income.date else '' }}">
         </div>
         <div class="actions">
-            <button class="btn btn-primary" type="submit">Änderungen speichern</button>
+            <button class="btn btn-secondary" type="submit">Änderungen speichern</button>
             <a class="btn btn-secondary" href="{{ url_for('order', orderId=income.order.id) }}">Abbrechen</a>
         </div>
     </form>

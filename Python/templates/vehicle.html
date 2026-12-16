@@ -18,7 +18,7 @@
         {% if currentUser.canModifyVehicles %}
             <a class="btn btn-secondary btn-icon-only" title="PDF drucken" aria-label="PDF drucken" href="{{ url_for('printVehicle', vehicleId=vehicle.id) }}">{{ icon('printer') }}</a>
             <a class="btn btn-secondary" href="{{ url_for('editVehicle', vehicleId=vehicle.id) }}">Bearbeiten</a>
-            <a class="btn btn-primary" href="{{ url_for('addOrder', vehicleId=vehicle.id) }}">Neuer Auftrag</a>
+            <a class="btn btn-secondary" href="{{ url_for('addOrder', vehicleId=vehicle.id) }}">Neuer Auftrag</a>
         {% endif %}
     </div>
 </div>

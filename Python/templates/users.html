@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_filter_box.html" import filterBox %}
 {% block title %}Benutzer - Vehicle Manager{% endblock %}
 {% block mainclass %} locked{% endblock %}
 {% block content %}
@@ -9,11 +10,12 @@
     </div>
 </div>
 
-<div class="strip">
+<div class="strip strip-filter strip-5">
     <div class="stat"><div class="stat-label">Benutzer</div><div class="stat-value">{{ users|length }}</div></div>
     <div class="stat"><div class="stat-label">Kunden</div><div class="stat-value">{{ users|selectattr('role', 'equalto', 'customer')|list|length }}</div></div>
     <div class="stat"><div class="stat-label">Techniker</div><div class="stat-value">{{ users|selectattr('role', 'equalto', 'technician')|list|length }}</div></div>
     <div class="stat"><div class="stat-label">Admins</div><div class="stat-value">{{ users|selectattr('role', 'equalto', 'admin')|list|length }}</div></div>
+    {{ filterBox("Benutzer") }}
 </div>
 
 <div class="card tablecard fill">
@@ -84,7 +86,7 @@
                 </div>
             </div>
         </div>
-        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit">Benutzer anlegen</button></div>
+        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-secondary" type="submit">Benutzer anlegen</button></div>
     </form>
 </dialog>
 
@@ -134,7 +136,7 @@
             {% endif %}
             <span class="spacer"></span>
             <button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button>
-            <button class="btn btn-primary" type="submit">Speichern</button>
+            <button class="btn btn-secondary" type="submit">Speichern</button>
         </div>
     </form>
 </dialog>

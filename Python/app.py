@@ -1518,12 +1518,11 @@ def search():
                 })
 
     for item in visibleOrdersQuery().all():
-        lines = [*item.costs, *item.times, *item.incomes]
+        owners = " ".join(user.displayName or "" for user in item.vehicle.assignedUsers)
         if matches(
             item.id, item.title, item.description,
             item.date.strftime("%d.%m.%Y") if item.date else "",
-            item.vehicle.displayName, item.vehicle.licensePlate,
-            " ".join(f"{line.description} {line.person}" for line in lines),
+            item.vehicle.displayName, item.vehicle.licensePlate, owners,
         ):
             orderHits.append({
                 "label": item.title or "Auftrag",

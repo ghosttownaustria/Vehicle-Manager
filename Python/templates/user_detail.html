@@ -15,7 +15,7 @@
     </div>
     <div class="actions">
         <a class="btn btn-secondary" href="{{ url_for('users', edit=viewedUser.id) }}">Bearbeiten</a>
-        {% if viewedUser.role == 'customer' %}<a class="btn btn-primary" href="{{ url_for('addVehicle') }}">Neues Fahrzeug</a>{% endif %}
+        {% if viewedUser.role == 'customer' %}<a class="btn btn-secondary" href="{{ url_for('addVehicle') }}">Neues Fahrzeug</a>{% endif %}
     </div>
 </div>
 

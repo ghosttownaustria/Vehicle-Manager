@@ -1,0 +1,17 @@
+{# Filterfeld für die Leiste über einer Liste; blendet Tabellenzeilen ohne Treffer aus. #}
+{% macro filterBox(label) %}
+<div class="stat strip-filter-box">
+    <input type="search" id="list-filter" placeholder="{{ label }} filtern …" aria-label="{{ label }} filtern" autocomplete="off">
+</div>
+<script>
+    document.getElementById("list-filter").addEventListener("input", event => {
+        const term = event.target.value.trim().toLowerCase();
+        for (const row of document.querySelectorAll(".tablecard tbody tr")) {
+            // Knöpfe und Dialoge in der Zeile zählen nicht als Inhalt.
+            const copy = row.cloneNode(true);
+            copy.querySelectorAll("dialog, button").forEach(el => el.remove());
+            row.hidden = term && !copy.textContent.toLowerCase().includes(term);
+        }
+    });
+</script>
+{% endmacro %}

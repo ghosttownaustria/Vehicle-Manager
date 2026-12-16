@@ -8,7 +8,7 @@
         <div class="actions">
             <a class="btn btn-secondary" href="{{ url_for('printServiceHistory', vehicleId=vehicle.id) }}">Servicehistorie drucken</a>
         {% if currentUser.canModifyVehicles %}
-            <a class="btn btn-primary" href="{{ url_for('addServiceHistory', vehicleId=vehicle.id) }}">Neuer Historieneintrag</a>
+            <a class="btn btn-secondary" href="{{ url_for('addServiceHistory', vehicleId=vehicle.id) }}">Neuer Historieneintrag</a>
         {% endif %}
         </div>
         {% endif %}

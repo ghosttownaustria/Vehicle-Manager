@@ -52,7 +52,7 @@
         <p class="hint">Bei mehreren Tankungen am selben Tag gilt die Erfassungsreihenfolge.</p>
 
         <div class="actions fuel-form-actions">
-            <button class="btn btn-primary" type="submit">{{ 'Änderungen speichern' if entry else 'Tankung speichern' }}</button>
+            <button class="btn btn-secondary" type="submit">{{ 'Änderungen speichern' if entry else 'Tankung speichern' }}</button>
             <a class="btn btn-secondary" href="{{ url_for('vehicle', vehicleId=vehicle.id, _anchor='fuel-statistics') }}">Abbrechen</a>
         </div>
     </form>

@@ -23,7 +23,10 @@
                     <td>{{ vehicleName(order.vehicle) }}</td>
                     <td>{{ order.date|dateTime }}</td>
                     {% if currentUser.canModifyVehicles %}
-                    <td>{% for clock in clocksByOrder.get(order.id, []) %}<span class="live"><i></i>{{ clock.user.displayName }} <span data-clock-start="{{ clock.startedAt.isoformat() }}"></span></span> {% endfor %}</td>
+                    <td>{% set live = clocksByOrder.get(order.id, []) %}{% if live %}
+                        <div class="lvc" title="{% for c in live %}{{ c.user.displayName }}{% if not loop.last %}&#10;{% endif %}{% endfor %}"><div class="lvl1"><i></i><b data-starts="{% for c in live %}{{ c.startedAt.isoformat() }}{% if not loop.last %},{% endif %}{% endfor %}"></b><span class="muted">{{ '1 Person' if live|length == 1 else live|length ~ ' Personen' }}</span></div>
+                        <div class="lvnames"><span class="avs">{% for c in live %}<span class="av">{{ c.user.displayName.split()|map('first')|join('')|upper|truncate(2, True, '') }}</span>{% endfor %}</span>{% for c in live %}{{ c.user.displayName }}{% if not loop.last %} · {% endif %}{% endfor %}</div></div>
+                        {% endif %}</td>
                     {% endif %}
                 </tr>
             {% endfor %}

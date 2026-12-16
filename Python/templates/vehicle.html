@@ -12,11 +12,11 @@
 <div class="page-header">
     <div>
         <h1>{{ vehicleName(vehicle, 'heading') }}</h1>
-        <p>{{ vehicle.licensePlate or 'Kein Kennzeichen' }} · FIN/VIN: {{ vehicle.vin or '–' }} · Benutzer: {{ vehicle.assignedUsers|userList }}</p>
+        <p>{{ vehicle.licensePlate or 'Kein Kennzeichen' }} · FIN/VIN: {{ vehicle.vin or '–' }} · {{ userLabel }}: {{ vehicle.assignedUsers|userList }}</p>
     </div>
     <div class="actions">
         {% if currentUser.canModifyVehicles %}
-            <a class="btn btn-secondary" href="{{ url_for('printVehicle', vehicleId=vehicle.id) }}">PDF</a>
+            <a class="btn btn-secondary btn-icon-only" title="PDF drucken" aria-label="PDF drucken" href="{{ url_for('printVehicle', vehicleId=vehicle.id) }}">{{ icon('printer') }}</a>
             <a class="btn btn-secondary" href="{{ url_for('editVehicle', vehicleId=vehicle.id) }}">Bearbeiten</a>
             <a class="btn btn-primary" href="{{ url_for('addOrder', vehicleId=vehicle.id) }}">Neuer Auftrag</a>
         {% endif %}
@@ -154,7 +154,7 @@
                 <div class="detail"><span class="detail-label">Kühlmittel</span><span class="detail-value">{{ vehicle.coolant or '–' }}</span></div>
                 <div class="detail"><span class="detail-label">Kraftstoff</span><span class="detail-value">{{ vehicle.fuel or '–' }}</span></div>
                 <div class="detail"><span class="detail-label">Motorkennbuchstabe</span><span class="detail-value">{{ vehicle.engineCode or '–' }}</span></div>
-                <div class="detail"><span class="detail-label">Benutzer</span><span class="detail-value">{{ vehicle.assignedUsers|userList }}</span></div>
+                <div class="detail"><span class="detail-label">{{ userLabel }}</span><span class="detail-value">{{ vehicle.assignedUsers|userList }}</span></div>
             </div>
         </section>
 

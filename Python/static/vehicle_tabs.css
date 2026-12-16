@@ -38,8 +38,9 @@
     .vehicle-tab-bar { margin-bottom: 14px; }
     .dashboard-card .card-header h2 { font-size: 1.05rem; }
 }
-.overview-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
-.overview-col { display: grid; gap: 14px; min-width: 0; }
+.overview-grid { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; }
+.overview-col { display: grid; grid-auto-rows: minmax(0, 1fr); gap: 14px; min-width: 0; min-height: 0; }
+.overview-col > .card { overflow: auto; min-height: 0; }
 .vehicle-tab-bar { overflow-y: hidden; }
-@media (max-width: 900px) { .overview-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .overview-grid { grid-template-columns: 1fr; grid-template-rows: none; } .overview-col { grid-auto-rows: auto; } }
 .dashboard-card { padding: 16px; }

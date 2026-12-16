@@ -8,7 +8,7 @@ from pathlib import Path
 os.environ["VEHICLE_MANAGER_DATABASE_URI"] = "sqlite:///:memory:"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import Cost, Order, User, Vehicle, WorkTime, app, db, directOrderTotals
+from app import Cost, Income, Invoice, Order, User, Vehicle, WorkTime, app, db, directOrderTotals
 
 
 class InvoiceTests(unittest.TestCase):
@@ -93,6 +93,21 @@ class InvoiceTests(unittest.TestCase):
         self.assertEqual(cost.price, 43.27)
         self.assertEqual(cost.discountTotal, 4.33)
 
+    def test_manual_price_fields_survive_save_and_give_exact_price(self):
+        manual = '{"vkGross":"10","price":"100"}'
+        self.client.post(
+            f"/order/{self.order.id}",
+            data={
+                "cost_submit": "1", "description": "Filter", "quantity": "10",
+                "amount": "0", "saleAmount": "10", "discount": str(8.33 - 100 / 12),
+                "manualFields": manual,
+            },
+        )
+        cost = Cost.query.filter_by(description="Filter").one()
+        self.assertEqual((cost.manualFields, cost.price), (manual, 100))
+        html = self.client.get(f"/edit_cost/{cost.id}").get_data(as_text=True)
+        self.assertIn("&#34;price&#34;:&#34;100&#34;", html)
+
     def test_invoice_rows_show_list_price_and_discount_line(self):
         from pdfReports import invoiceRows
 
@@ -110,15 +125,14 @@ class InvoiceTests(unittest.TestCase):
             f"/order/{self.order.id}/invoice",
             data={"cost_id": [str(self.order.costs[0].id)]},
         )
-        self.assertTrue(response.data.startswith(b"%PDF"))
+        self.assertTrue(self.savedPdf(response).startswith(b"%PDF"))
 
     def test_invoice_pdf_is_generated(self):
         response = self.client.post(
             f"/order/{self.order.id}/invoice",
             data={"cost_id": [str(self.order.costs[0].id)], "workerName": ["Max", "Eva"], "workerHours": ["1", "0.5"], "workerTotal": ["60", "30"]},
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.data.startswith(b"%PDF"))
+        self.assertTrue(self.savedPdf(response).startswith(b"%PDF"))
 
     def test_discounts_and_cent_rounding(self):
         from pdfReports import calculateInvoiceDiscounts
@@ -147,7 +161,69 @@ class InvoiceTests(unittest.TestCase):
                 "discountType": ["percent", "amount"], "discountScope": ["parts", "all"], "discountValue": ["5", "1,11"],
             },
         )
-        self.assertTrue(response.data.startswith(b"%PDF"))
+        self.assertTrue(self.savedPdf(response).startswith(b"%PDF"))
+
+    def createInvoice(self):
+        self.client.post(f"/order/{self.order.id}/invoice", data={
+            "cost_id": [str(item.id) for item in self.order.costs],
+            "time_id": [str(item.id) for item in self.order.times],
+            "workerName": ["Max"], "workerHours": ["1.5"], "workerTotal": ["90"],
+        })
+        return Invoice.query.order_by(Invoice.id.desc()).first()
+
+    def test_paid_invoice_books_income_and_hides_paid_items(self):
+        invoice = self.createInvoice()
+        self.assertEqual(invoice.amount, 135)
+        self.assertFalse(self.order.costs[0].isPaid)
+        self.client.post(f"/invoice/{invoice.id}/paid", data={"isPaid": "on"})
+        income = Income.query.one()
+        self.assertEqual((income.amount, income.paidInvoice), (135, invoice))
+        self.assertTrue(self.order.costs[0].isPaid and self.order.times[0].isPaid)
+
+        self.client.post(f"/delete_income/{income.id}")
+        self.assertEqual(Income.query.count(), 1)
+
+        html = self.client.get(f"/order/{self.order.id}/invoice").get_data(as_text=True)
+        for name in ("cost_id", "time_id", "income_id"):
+            self.assertNotIn(f'name="{name}"', html)
+        self.order.vehicle.assignedUsers = [User.query.one()]
+        db.session.commit()
+        for url in ("/invoices", f"/order/{self.order.id}", "/users/1"):
+            self.assertIn(f"/invoice/{invoice.id}/pdf", self.client.get(url).get_data(as_text=True))
+
+        self.client.post(f"/invoice/{invoice.id}/paid")
+        self.assertEqual(Income.query.count(), 0)
+        self.assertFalse(self.order.costs[0].isPaid)
+
+    def test_same_items_cannot_be_paid_twice(self):
+        first, second = self.createInvoice(), self.createInvoice()
+        for invoice in (first, second):
+            self.client.post(f"/invoice/{invoice.id}/paid", data={"isPaid": "on"})
+        self.assertEqual(Income.query.count(), 1)
+        self.assertFalse(second.isPaid)
+
+    def test_invoices_survive_backup_and_vehicle_delete(self):
+        import tempfile
+        from databaseManager import exportJson, importJson
+
+        invoice = self.createInvoice()
+        self.client.post(f"/invoice/{invoice.id}/paid", data={"isPaid": "on"})
+        pdf = invoice.pdf
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "export.json"
+            exportJson(path)
+            self.assertTrue(importJson(path, replaceExisting=True))
+        restored = Invoice.query.one()
+        self.assertEqual((restored.pdf, restored.income.amount), (pdf, 135))
+        self.assertTrue(restored.order.costs[0].isPaid)
+
+        self.client.post(f"/delete_vehicle/{restored.order.vehicle_id}")
+        self.assertEqual((Invoice.query.count(), Income.query.count()), (0, 0))
+
+    def savedPdf(self, response):
+        self.assertEqual(response.status_code, 302)
+        invoice = Invoice.query.one()
+        return self.client.get(f"/invoice/{invoice.id}/pdf").data
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_vehicle_name.html" import vehicleName %}
+{% from "_invoices.html" import invoiceTable %}
 {% block title %}{{ viewedUser.displayName }} · Vehicle Manager{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='vehicle_tabs.css') }}">
@@ -31,6 +32,7 @@
     <div class="tabs vehicle-tab-bar" role="tablist" aria-label="Benutzerbereiche">
         <button type="button" class="tab active" role="tab" id="tab-button-vehicles" aria-controls="user-vehicles" aria-selected="true" data-tab-button="vehicles">Fahrzeuge ({{ vehicles|length }})</button>
         <button type="button" class="tab" role="tab" id="tab-button-orders" aria-controls="user-orders" aria-selected="false" tabindex="-1" data-tab-button="orders">Aufträge ({{ orders|length }})</button>
+        <button type="button" class="tab" role="tab" id="tab-button-invoices" aria-controls="user-invoices" aria-selected="false" tabindex="-1" data-tab-button="invoices">Rechnungen ({{ invoices|length }})</button>
         <button type="button" class="tab" role="tab" id="tab-button-data" aria-controls="user-data" aria-selected="false" tabindex="-1" data-tab-button="data">Stammdaten</button>
     </div>
 
@@ -73,6 +75,10 @@
             </table>
         {% else %}<div class="empty">Keine Aufträge vorhanden.</div>{% endif %}
         </div>
+    </div>
+
+    <div class="tab-panel" id="user-invoices" role="tabpanel" aria-labelledby="tab-button-invoices" data-tab-panel="invoices" hidden data-panel-flex>
+        <div class="card tablecard fill">{{ invoiceTable(invoices, viewedUser.id) }}</div>
     </div>
 
     <div class="tab-panel" id="user-data" role="tabpanel" aria-labelledby="tab-button-data" data-tab-panel="data" hidden>

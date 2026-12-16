@@ -698,7 +698,7 @@ def buildInvoicePdf(order, costs, workers, discounts=()):
         onLaterPages=drawDocumentPage,
     )
     buffer.seek(0)
-    return buffer
+    return buffer, totalCents / 100
 
 
 def buildVehiclePdf(vehicle, totals):

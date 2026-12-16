@@ -36,6 +36,12 @@ class TimeClockTests(unittest.TestCase):
         with self.client.session_transaction() as sess:
             sess["userId"] = user.id
 
+    def test_order_page_shows_clock_card_and_customer_label(self):
+        self.login(self.tech)
+        html = self.client.get(f"/order/{self.order.id}").get_data(as_text=True)
+        self.assertIn("Zeiterfassung", html)
+        self.assertIn("Kunde", self.client.get("/").get_data(as_text=True))
+
     def test_start_stop_books_work_time(self):
         self.login(self.tech)
         self.client.post("/clock/start", data={"orderId": self.order.id, "description": "Montage"})

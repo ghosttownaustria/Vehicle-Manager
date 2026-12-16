@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_invoices.html" import invoiceTable %}
+{% block title %}Rechnungen · Vehicle Manager{% endblock %}
+{% block mainclass %} locked{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>Rechnungen</h1>
+</div>
+<div class="card tablecard fill">
+    {{ invoiceTable(invoices, 'list') }}
+</div>
+{% endblock %}

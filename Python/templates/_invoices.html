@@ -1,0 +1,26 @@
+{% from "_vehicle_name.html" import vehicleName %}
+{% macro invoiceTable(invoices, back, showOrder=true) %}
+{% if invoices %}
+<table>
+    <thead><tr><th>Rechnung</th>{% if showOrder %}<th>Auftrag</th><th>Fahrzeug</th>{% endif %}<th>Erstellt</th><th class="number">Betrag</th><th>Wurde bezahlt</th></tr></thead>
+    <tbody>
+    {% for invoice in invoices %}
+        <tr id="invoice-{{ invoice.id }}">
+            <td><a class="list-title" href="{{ url_for('invoicePdf', invoiceId=invoice.id) }}" target="_blank">Nr. {{ invoice.id }} (PDF)</a></td>
+            {% if showOrder %}
+            <td><a href="{{ url_for('order', orderId=invoice.order_id) }}">{{ invoice.order.title }}</a></td>
+            <td>{{ vehicleName(invoice.order.vehicle) }}</td>
+            {% endif %}
+            <td>{{ invoice.createdAt|dateTime }}</td>
+            <td class="number">{{ invoice.amount|currency }} €</td>
+            <td>
+                <form method="post" action="{{ url_for('setInvoicePaid', invoiceId=invoice.id, back=back) }}">
+                    <label><input type="checkbox" name="isPaid"{% if invoice.isPaid %} checked{% endif %} onchange="this.form.submit()"> {{ invoice.paidAt|dateTime if invoice.isPaid else 'offen' }}</label>
+                </form>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}<div class="empty">Noch keine Rechnungen erstellt.</div>{% endif %}
+{% endmacro %}

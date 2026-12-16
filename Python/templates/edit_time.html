@@ -16,7 +16,7 @@
         <div class="grid">
             <div class="field span-6">
                 <label for="hours">Stunden</label>
-                <input id="hours" type="number" step="0.1" min="0" name="hours" value="{{ workTime.hours }}" required>
+                <input id="hours" type="number" step="0.01" min="0" name="hours" value="{{ workTime.hours }}" required>
             </div>
             {% set personFieldId = 'person' %}
             {% set personLabel = 'Ausgeführt von' %}

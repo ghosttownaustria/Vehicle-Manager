@@ -1,4 +1,5 @@
 import calendar
+import io
 import os
 import re
 from datetime import date, datetime
@@ -589,6 +590,8 @@ class Cost(db.Model):
     quantity = db.Column(db.Float, nullable=False, default=1)
     markup = db.Column(db.String(10), nullable=False, default="manual")
     discount = db.Column(db.Float, nullable=False, default=0)
+    # JSON of the manually typed price fields, see cost_markup.js.
+    manualFields = db.Column(db.Text)
     person = db.Column(db.String(100))
     date = db.Column(db.DateTime)
     order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False)
@@ -614,6 +617,10 @@ class Cost(db.Model):
     def purchaseTotal(self):
         return (self.amount or 0) * (self.quantity or 0)
 
+    @property
+    def isPaid(self):
+        return any(invoice.isPaid for invoice in self.invoices)
+
 
 class WorkTime(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -623,6 +630,10 @@ class WorkTime(db.Model):
     date = db.Column(db.DateTime)
     isBillable = db.Column(db.Boolean, nullable=False, default=True)
     order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False)
+
+    @property
+    def isPaid(self):
+        return any(invoice.isPaid for invoice in self.invoices)
 
 
 class TimeClock(db.Model):
@@ -643,6 +654,52 @@ class Income(db.Model):
     person = db.Column(db.String(100))
     date = db.Column(db.DateTime)
     order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False)
+
+    @property
+    def isPaid(self):
+        """Already settled: paid an invoice or was deducted on a paid one."""
+        return self.paidInvoice is not None or any(invoice.isPaid for invoice in self.invoices)
+
+
+def invoiceLink(table, itemTable):
+    return db.Table(
+        table,
+        db.Column("invoice_id", db.Integer, db.ForeignKey("invoice.id"), primary_key=True),
+        db.Column("item_id", db.Integer, db.ForeignKey(f"{itemTable}.id"), primary_key=True),
+    )
+
+
+invoiceCost = invoiceLink("invoice_cost", "cost")
+invoiceTime = invoiceLink("invoice_time", "work_time")
+invoiceDeduction = invoiceLink("invoice_deduction", "income")
+
+
+class Invoice(db.Model):
+    """A saved invoice; the PDF is kept as printed, later edits do not change it."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False, index=True)
+    createdAt = db.Column(db.DateTime, nullable=False, default=datetime.now)
+    amount = db.Column(db.Float, nullable=False, default=0)
+    pdf = db.deferred(db.Column(db.LargeBinary, nullable=False))
+    paidAt = db.Column(db.DateTime)
+    income_id = db.Column(db.Integer, db.ForeignKey("income.id"))
+
+    order = db.relationship(
+        "Order",
+        backref=db.backref(
+            "invoices", cascade="all, delete-orphan", order_by="Invoice.id.desc()",
+        ),
+    )
+    costs = db.relationship("Cost", secondary=invoiceCost, backref="invoices")
+    times = db.relationship("WorkTime", secondary=invoiceTime, backref="invoices")
+    deductions = db.relationship("Income", secondary=invoiceDeduction, backref="invoices")
+    # The income booked when the invoice was marked as paid.
+    income = db.relationship("Income", backref=db.backref("paidInvoice", uselist=False))
+
+    @property
+    def isPaid(self):
+        return self.paidAt is not None
 
 
 def initializeDatabase():
@@ -703,6 +760,8 @@ def initializeDatabase():
             migrations.append(
                 'ALTER TABLE "cost" ADD COLUMN "markup" VARCHAR(10) NOT NULL DEFAULT \'manual\''
             )
+        if "manualFields" not in costColumns:
+            migrations.append('ALTER TABLE "cost" ADD COLUMN "manualFields" TEXT')
         if "quantity" not in costColumns:
             migrations.append(
                 'ALTER TABLE "cost" ADD COLUMN "quantity" FLOAT NOT NULL DEFAULT 1'
@@ -799,14 +858,15 @@ def parseFormQuantity(value):
 def applyCostForm(cost, form):
     """Store the gross purchase and sale prices and the per-unit discount.
 
-    All other displayed values (net prices, markup, discount percent, total)
-    are derived in the browser by cost_markup.js and not stored.
+    Net prices, markup, discount percent and total are derived in the browser
+    by cost_markup.js; only the manually typed ones are kept, in manualFields.
     """
     cost.amount = parseFormAmount(form.get("amount"))
     cost.quantity = parseFormQuantity(form.get("quantity"))
     cost.markup = MARKUP_MANUAL
     cost.saleAmount = parseFormAmount(form.get("saleAmount"))
     cost.discount = parseFormAmount(form.get("discount"))
+    cost.manualFields = form.get("manualFields") or None
 
 
 def parseFormInteger(value):
@@ -1253,6 +1313,7 @@ def injectCurrentUser():
             visibleOrdersQuery(False).order_by(Order.date.desc()).all()
             if session.get("userId") and (currentUser() or User()).canModifyVehicles else []
         ),
+        "userLabel": "Benutzer" if (currentUser() or User()).canManageUsers else "Kunde",
         "roleOptions": ROLE_OPTIONS,
         "vatRatePercent": VAT_RATE_PERCENT,
     }
@@ -1524,10 +1585,15 @@ def userDetail(userId):
         (item for vehicle in vehicles for item in vehicle.orders),
         key=lambda item: item.date or datetime.min, reverse=True,
     )
+    invoiceItems = sorted(
+        (invoice for item in orderItems for invoice in item.invoices),
+        key=lambda invoice: invoice.id, reverse=True,
+    )
     totals = [vehicleTotals(vehicle) for vehicle in vehicles]
     cost, income, hours = (sum(row[i] for row in totals) for i in (0, 1, 2))
     return render_template(
         "user_detail.html", viewedUser=user, vehicles=vehicles, orders=orderItems,
+        invoices=invoiceItems,
         totalCost=cost, totalIncome=income, totalHours=hours, result=income - cost,
     )
 
@@ -2243,6 +2309,7 @@ def order(orderId):
     return render_template(
         "order.html",
         order=orderItem,
+        orderClocks=liveClocks([orderItem.id]) if currentUser().canModifyVehicles else [],
         costs=sorted(
             orderItem.costs,
             key=lambda item: item.date or datetime.min,
@@ -2414,6 +2481,9 @@ def editIncome(incomeId):
         return accessDeniedRedirect()
     if income.order.isClosed:
         return closedOrderRedirect(income.order)
+    if income.paidInvoice:
+        flash("Diese Einnahme gehört zu einer Rechnung. Zum Ändern dort den Haken „bezahlt“ entfernen.", "warning")
+        return redirect(url_for("order", orderId=income.order_id, _anchor="order-invoices"))
 
     if request.method == "POST":
         income.description = request.form.get("description", "").strip()
@@ -2474,6 +2544,9 @@ def deleteIncome(incomeId):
         return accessDeniedRedirect()
     if orderItem.isClosed:
         return closedOrderRedirect(orderItem)
+    if income.paidInvoice:
+        flash("Diese Einnahme gehört zu einer Rechnung. Zum Ändern dort den Haken „bezahlt“ entfernen.", "warning")
+        return redirect(url_for("order", orderId=income.order_id, _anchor="order-invoices"))
 
     db.session.delete(income)
     db.session.commit()
@@ -2552,9 +2625,16 @@ def invoiceOrder(orderId):
     if not canModifyVehicleData() or not canAccessOrder(orderItem):
         return accessDeniedRedirect()
 
-    costs = sorted(orderItem.costs, key=lambda item: item.date or datetime.min)
-    times = sorted(orderItem.times, key=lambda item: item.date or datetime.min)
-    incomes = sorted(orderItem.incomes, key=lambda item: item.date or datetime.min)
+    def openItems(items):
+        return sorted(
+            (item for item in items if not item.isPaid),
+            key=lambda item: item.date or datetime.min,
+        )
+
+    costs = openItems(orderItem.costs)
+    times = openItems(orderItem.times)
+    incomes = openItems(orderItem.incomes)
+    paidCount = sum(item.isPaid for item in [*orderItem.costs, *orderItem.times])
     loggedHours = sum((item.hours or 0) for item in times)
 
     if request.method == "POST":
@@ -2562,10 +2642,13 @@ def invoiceOrder(orderId):
         selectedIncomeIds = set(request.form.getlist("income_id"))
         try:
             workers = parseInvoiceWorkers(request.form)
-            discounts = [
-                (item.description or "Einnahme", False, item.amount or 0, "all")
-                for item in incomes
+            deductions = [
+                item for item in incomes
                 if str(item.id) in selectedIncomeIds and (item.amount or 0) > 0
+            ]
+            discounts = [
+                (item.description or "Einnahme", False, item.amount, "all")
+                for item in deductions
             ] + parseInvoiceDiscounts(request.form)
         except ValueError:
             flash("Bitte gültige Zahlen für Stunden, Kosten und Rabatte angeben.", "danger")
@@ -2576,18 +2659,28 @@ def invoiceOrder(orderId):
             for item in selectedCosts
             if item.discountTotal > 0
         ]
-        buffer = buildInvoicePdf(
+        selectedTimeIds = set(request.form.getlist("time_id"))
+        selectedTimes = [item for item in times if str(item.id) in selectedTimeIds]
+        if not selectedCosts and not workers:
+            flash("Die Rechnung enthält keine Positionen oder Arbeitszeit.", "danger")
+            return redirect(url_for("invoiceOrder", orderId=orderItem.id))
+        buffer, total = buildInvoicePdf(
             orderItem,
             selectedCosts,
             workers,
             positionDiscounts + discounts,
         )
-        return send_file(
-            buffer,
-            as_attachment=True,
-            download_name=f"rechnung_{orderItem.id}.pdf",
-            mimetype="application/pdf",
-        )
+        db.session.add(Invoice(
+            order=orderItem,
+            amount=total,
+            pdf=buffer.getvalue(),
+            costs=selectedCosts,
+            times=selectedTimes,
+            deductions=deductions,
+        ))
+        db.session.commit()
+        flash("Rechnung wurde gespeichert.", "success")
+        return redirect(url_for("order", orderId=orderItem.id, _anchor="order-invoices"))
 
     return render_template(
         "invoice.html",
@@ -2596,8 +2689,75 @@ def invoiceOrder(orderId):
         incomes=incomes,
         times=times,
         loggedHours=loggedHours,
+        paidCount=paidCount,
         workerGroups=groupHoursByPerson(times) or [("", 0)],
     )
+
+
+@app.route("/invoices")
+@loginRequired
+def invoices():
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+    return render_template(
+        "invoices.html",
+        invoices=Invoice.query.order_by(Invoice.id.desc()).all(),
+    )
+
+
+@app.route("/invoice/<int:invoiceId>/pdf")
+@loginRequired
+def invoicePdf(invoiceId):
+    invoice = Invoice.query.get_or_404(invoiceId)
+    if not canModifyVehicleData() or not canAccessOrder(invoice.order):
+        return accessDeniedRedirect()
+    return send_file(
+        io.BytesIO(invoice.pdf),
+        download_name=f"rechnung_{invoice.id}.pdf",
+        mimetype="application/pdf",
+    )
+
+
+@app.route("/invoice/<int:invoiceId>/paid", methods=["POST"])
+@loginRequired
+def setInvoicePaid(invoiceId):
+    """Book or take back the payment. Allowed on closed orders: money often comes later."""
+    invoice = Invoice.query.get_or_404(invoiceId)
+    orderItem = invoice.order
+    if not canModifyVehicleData() or not canAccessOrder(orderItem):
+        return accessDeniedRedirect()
+
+    wantsPaid = "isPaid" in request.form
+    if wantsPaid and not invoice.isPaid:
+        if any(item.isPaid for item in [*invoice.costs, *invoice.times, *invoice.deductions]):
+            flash(
+                "Positionen dieser Rechnung sind schon über eine andere Rechnung bezahlt.",
+                "danger",
+            )
+        else:
+            invoice.paidAt = datetime.now()
+            invoice.income = Income(
+                description=f"Rechnung Nr. {invoice.id}",
+                amount=invoice.amount,
+                person="",
+                date=invoice.paidAt,
+                order=orderItem,
+            )
+            db.session.commit()
+            flash("Rechnung als bezahlt markiert, Einnahme wurde gebucht.", "success")
+    elif not wantsPaid and invoice.isPaid:
+        income, invoice.income, invoice.paidAt = invoice.income, None, None
+        if income:
+            db.session.delete(income)
+        db.session.commit()
+        flash("Zahlung zurückgenommen, die Einnahme wurde entfernt.", "info")
+
+    back = request.args.get("back", "")
+    if back == "order":
+        return redirect(url_for("order", orderId=orderItem.id, _anchor="order-invoices"))
+    if back.isdecimal():
+        return redirect(url_for("userDetail", userId=int(back), _anchor="user-invoices"))
+    return redirect(url_for("invoices"))
 
 
 def loadServicePlanContext(vehicleItem):

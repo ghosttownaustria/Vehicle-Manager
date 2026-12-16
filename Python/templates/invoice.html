@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Rechnung drucken · Vehicle Manager{% endblock %}
+{% block title %}Rechnung erstellen · Vehicle Manager{% endblock %}
 {% block head %}<script src="{{ url_for('static', filename='invoice.js') }}" defer></script>
 <style>
     .pick-box {
@@ -35,10 +35,12 @@
 {% block content %}
 <div class="page-header">
     <div>
-        <h1>Rechnung drucken</h1>
+        <h1>Rechnung erstellen</h1>
         <p>{{ order.title }} · {{ vehicleName(order.vehicle) }}</p>
     </div>
 </div>
+
+{% if paidCount %}<div class="alert alert-info">{{ paidCount }} bereits bezahlte Positionen/Arbeitszeiten sind ausgeblendet.</div>{% endif %}
 
 <form method="post" id="invoice-form">
     <section class="card" style="margin-bottom: 22px">
@@ -61,7 +63,7 @@
                 </tbody>
             </table>
         </div>
-        {% else %}<div class="empty">Noch keine Positionen erfasst.</div>{% endif %}
+        {% else %}<div class="empty">Keine offenen Positionen.</div>{% endif %}
     </section>
 
     <section class="card" style="margin-bottom: 22px">
@@ -73,7 +75,7 @@
                 <tbody>
                 {% for time in times %}
                     <tr>
-                        <td><input type="checkbox" class="pick-box" data-person="{{ (time.person or '')|trim }}" data-hours="{{ time.hours or 0 }}"{% if time.isBillable %} checked{% endif %} aria-label="Arbeitszeit übernehmen"></td>
+                        <td><input type="checkbox" class="pick-box" name="time_id" value="{{ time.id }}" data-person="{{ (time.person or '')|trim }}" data-hours="{{ time.hours or 0 }}"{% if time.isBillable %} checked{% endif %} aria-label="Arbeitszeit übernehmen"></td>
                         <td>{{ time.description }}</td>
                         <td>{{ time.date|dateTime }}</td>
                         <td>{{ time.person }}</td>
@@ -126,7 +128,7 @@
             </table>
         </div>
         <p class="hint">Gewählte Einnahmen werden auf der Rechnung unter &bdquo;Summe Sonstige&ldquo; abgezogen.</p>
-        {% else %}<div class="empty">Noch keine Einnahmen erfasst.</div>{% endif %}
+        {% else %}<div class="empty">Keine offenen Einnahmen.</div>{% endif %}
     </section>
 
     <section class="card" style="margin-bottom: 22px">
@@ -164,7 +166,7 @@
     </div>
 
     <div class="actions">
-        <button class="btn btn-primary" type="submit">Rechnung als PDF</button>
+        <button class="btn btn-primary" type="submit">Rechnung speichern</button>
         <a class="btn btn-secondary" href="{{ url_for('order', orderId=order.id) }}">Abbrechen</a>
     </div>
 </form>

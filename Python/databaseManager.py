@@ -1,4 +1,5 @@
 import argparse
+import base64
 import json
 from datetime import datetime
 from pathlib import Path
@@ -11,6 +12,7 @@ from app import (
     FuelEntry,
     HISTORY_OIL_FIELDS,
     Income,
+    Invoice,
     Order,
     ROLE_ADMIN,
     ROLE_OPTIONS,
@@ -309,6 +311,7 @@ def exportJson(filePath=DEFAULT_EXPORT_FILE):
                         "quantity": cost.quantity,
                         "markup": cost.markup,
                         "discount": cost.discount,
+                        "manualFields": cost.manualFields,
                         "person": cost.person,
                         "date": cost.date.isoformat() if cost.date else None,
                     }
@@ -336,6 +339,23 @@ def exportJson(filePath=DEFAULT_EXPORT_FILE):
                         "date": income.date.isoformat() if income.date else None,
                     }
                 )
+
+            costIds = [item.id for item in order.costs]
+            timeIds = [item.id for item in order.times]
+            incomeIds = [item.id for item in order.incomes]
+            orderData["invoices"] = [
+                {
+                    "createdAt": invoice.createdAt.isoformat(),
+                    "amount": invoice.amount,
+                    "paidAt": invoice.paidAt.isoformat() if invoice.paidAt else None,
+                    "pdf": base64.b64encode(invoice.pdf).decode("ascii"),
+                    "costs": [costIds.index(item.id) for item in invoice.costs],
+                    "times": [timeIds.index(item.id) for item in invoice.times],
+                    "deductions": [incomeIds.index(item.id) for item in invoice.deductions],
+                    "income": incomeIds.index(invoice.income_id) if invoice.income_id else None,
+                }
+                for invoice in sorted(order.invoices, key=lambda item: item.id)
+            ]
 
             vehicleData["orders"].append(orderData)
         for entry in sorted(
@@ -605,6 +625,7 @@ def importJson(filePath=DEFAULT_EXPORT_FILE, replaceExisting=False):
                                 ),
                                 markup=costData.get("markup") or "manual",
                                 discount=float(costData.get("discount", 0) or 0),
+                                manualFields=costData.get("manualFields"),
                                 person=costData.get("person", ""),
                                 date=parseDate(costData.get("date")),
                             )
@@ -633,6 +654,21 @@ def importJson(filePath=DEFAULT_EXPORT_FILE, replaceExisting=False):
                             )
                         )
                         entryCount += 1
+
+                    for invoiceData in orderData.get("invoices", []):
+                        paymentIndex = invoiceData.get("income")
+                        order.invoices.append(
+                            Invoice(
+                                createdAt=parseDate(invoiceData.get("createdAt")),
+                                amount=float(invoiceData.get("amount", 0) or 0),
+                                paidAt=parseOptionalDate(invoiceData.get("paidAt")),
+                                pdf=base64.b64decode(invoiceData["pdf"], validate=True),
+                                costs=[order.costs[i] for i in invoiceData.get("costs", [])],
+                                times=[order.times[i] for i in invoiceData.get("times", [])],
+                                deductions=[order.incomes[i] for i in invoiceData.get("deductions", [])],
+                                income=None if paymentIndex is None else order.incomes[paymentIndex],
+                            )
+                        )
 
                 historyCount += importServiceHistory(
                     vehicle,
@@ -667,7 +703,7 @@ def importJson(filePath=DEFAULT_EXPORT_FILE, replaceExisting=False):
         )
         print(f"Technische Meldung: {error.orig}")
         return False
-    except (SQLAlchemyError, ValueError, TypeError, KeyError) as error:
+    except (SQLAlchemyError, ValueError, TypeError, KeyError, IndexError) as error:
         db.session.rollback()
         print(f"Import abgebrochen, es wurden keine neuen Daten gespeichert: {error}")
         return False

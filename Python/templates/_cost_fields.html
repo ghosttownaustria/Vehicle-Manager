@@ -1,11 +1,13 @@
 {# Linked price fields of a position. Expects optional `cost` and `costFieldSpan`.
-   Fields with a name are stored; the others are derived in cost_markup.js. #}
+   cost_markup.js tracks which fields are manual and computes the rest. #}
 {% set span = costFieldSpan or 'span-6' %}
 {% set ekGross = cost.amount if cost and cost.amount is not none else 0 %}
 {% set vkGross = cost.saleAmount if cost and cost.saleAmount is not none else 0 %}
 {% set discountValue = cost.discount if cost and cost.discount is not none else 0 %}
 {% set quantityValue = cost.quantity if cost and cost.quantity is not none else 1 %}
-<div class="grid" data-cost-calc data-vat="{{ vatRatePercent }}">
+<div class="grid" data-cost-calc data-vat="{{ vatRatePercent }}" data-manual="{{ (cost.manualFields or '') if cost else '' }}">
+    <input type="hidden" name="manualFields">
+    <input type="hidden" name="discount" value="{{ discountValue }}">
     <div class="field span-12">
         <label>Menge</label>
         <input type="text" inputmode="decimal" autocomplete="off" name="quantity" data-field="quantity" value="{{ '%g'|format(quantityValue) }}" required>
@@ -40,7 +42,7 @@
 
     <div class="field {{ span }}">
         <label>Rabatt pro Stück (€, netto)</label>
-        <input type="text" inputmode="decimal" autocomplete="off" name="discount" data-field="discountEur" value="{{ '%.2f'|format(discountValue) }}">
+        <input type="text" inputmode="decimal" autocomplete="off" data-field="discountEur" value="{{ '%.2f'|format(discountValue) }}">
     </div>
     <div class="field {{ span }}">
         <label>Rabatt (%)</label>
@@ -49,6 +51,11 @@
 
     <div class="field span-12">
         <label>Preis mit MwSt (Menge × (VK ohne MwSt − Rabatt) + MwSt) (€)</label>
-        <input type="text" data-field="price" readonly tabindex="-1">
+        <input type="text" inputmode="decimal" autocomplete="off" data-field="price">
+    </div>
+
+    <div class="field span-12">
+        <small>Hervorgehobene Felder sind manuell eingegeben und bleiben fix. Feld leeren, um es wieder berechnen zu lassen.</small>
+        <p class="cost-error" data-cost-error role="alert" hidden></p>
     </div>
 </div>

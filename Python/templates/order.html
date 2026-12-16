@@ -62,7 +62,10 @@
         <div class="overview-grid">
             <div class="overview-col">
                 <div class="card">
-                    <h2>Beschreibung</h2>
+                    <div class="card-header">
+                        <h2>Beschreibung</h2>
+                        {% if currentUser.canModifyVehicles and not order.isClosed %}<button type="button" class="btn btn-secondary btn-sm btn-icon-only" title="Beschreibung bearbeiten" aria-label="Beschreibung bearbeiten" data-modal-open="dialog-description">{{ icon('pencil') }}</button>{% endif %}
+                    </div>
                     {% if order.description %}<p style="white-space: pre-wrap; margin-bottom: 0">{{ order.description }}</p>{% else %}<p class="muted" style="margin-bottom: 0">Keine Beschreibung.</p>{% endif %}
                 </div>
 
@@ -211,7 +214,7 @@
 
     <div class="tab-panel" id="order-costs" role="tabpanel" aria-labelledby="tab-button-costs" data-tab-panel="costs" hidden data-panel-flex>
         <div class="toolbar"><strong>EK {{ directCost|currency }} €</strong><span class="top-spacer"></span>
-            {% if currentUser.canModifyVehicles and not order.isClosed %}<button type="button" class="btn btn-primary btn-sm" data-modal-open="dialog-cost">Position hinzufügen</button>{% endif %}
+            {% if currentUser.canModifyVehicles and not order.isClosed %}<button type="button" class="btn btn-primary btn-sm" data-modal-open="dialog-cost">Position hinzufügen</button> <button type="button" class="btn btn-secondary btn-sm" data-modal-open="dialog-parts">Standardteile hinzufügen</button>{% endif %}
         </div>
         <div class="card tablecard fill">
     {% if costs %}
@@ -295,6 +298,16 @@
 </div>
 
 {% if currentUser.canModifyVehicles and not order.isClosed %}
+<dialog class="modal" id="dialog-description" aria-label="Beschreibung bearbeiten">
+    <form method="post" action="{{ url_for('editOrder', orderId=order.id) }}">
+        <div class="modal-head"><h2>Beschreibung bearbeiten</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
+        <div class="modal-body">
+            <div class="field"><label for="overview-description">Beschreibung</label><textarea id="overview-description" name="description" rows="12">{{ order.description or '' }}</textarea></div>
+        </div>
+        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit">Speichern</button></div>
+    </form>
+</dialog>
+
 <dialog class="modal" id="dialog-cost" aria-label="Position hinzufügen">
     <form method="post">
         <div class="modal-head"><h2>Position hinzufügen</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
@@ -322,6 +335,46 @@
             </div>
         </div>
         <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit" name="cost_submit">Position speichern</button></div>
+    </form>
+</dialog>
+<dialog class="modal" id="dialog-parts" aria-label="Standardteile hinzufügen">
+    <form method="post" action="{{ url_for('addSpareParts', orderId=order.id) }}">
+        <div class="modal-head"><h2>Standardteile hinzufügen</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
+        <div class="modal-body">
+        {% if spareParts %}
+            <div class="field">
+                <input type="search" placeholder="Teil suchen …" aria-label="Teil suchen"
+                       oninput="for (const row of this.form.querySelectorAll('tbody tr')) row.hidden = !row.cells[1].textContent.toLowerCase().includes(this.value.trim().toLowerCase())">
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th></th><th>Beschreibung</th><th class="number">VK</th><th class="number">Auf Lager</th><th class="number">Menge</th><th>Außer Haus</th></tr></thead>
+                    <tbody>
+                    {% for part in spareParts %}
+                        <tr>
+                            <td><input type="checkbox" name="partId" value="{{ part.id }}" id="part-{{ part.id }}"></td>
+                            <td><label for="part-{{ part.id }}">{{ part.description }}</label></td>
+                            <td class="number">{{ part.saleAmount|currency }} €</td>
+                            <td class="number">{{ '%g'|format(part.stock) }}</td>
+                            <td class="number"><input type="text" inputmode="decimal" name="quantity_{{ part.id }}" value="{{ '%g'|format(part.quantity) }}" aria-label="Menge {{ part.description }}" style="width: 80px"></td>
+                            <td><input type="checkbox" name="outside_{{ part.id }}" aria-label="Außer Haus: {{ part.description }}"></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% set personFieldId = 'parts_person' %}
+            {% set personLabel = 'Bezahlt von' %}
+            {% set selectedPerson = '' %}
+            {% set personFieldClass = 'field' %}
+            {% set userOptions = personUserOptions %}
+            {% set userOptionValues = personUserOptionValues %}
+            {% include "_person_select.html" %}
+        {% else %}
+            <div class="empty">Noch keine Ersatzteile angelegt. <a href="{{ url_for('spareParts') }}">Ersatzteile anlegen</a></div>
+        {% endif %}
+        </div>
+        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button>{% if spareParts %}<button class="btn btn-primary" type="submit">Ausgewählte hinzufügen</button>{% endif %}</div>
     </form>
 </dialog>
 <dialog class="modal" id="dialog-time" aria-label="Arbeitszeit hinzufügen">

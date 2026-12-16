@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Ersatzteile · Vehicle Manager{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='cost_markup.js') }}" defer></script>{% endblock %}
+{% block mainclass %} locked{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>Ersatzteile</h1>
+    <div class="actions"><button type="button" class="btn btn-primary" data-modal-open="dialog-part">Ersatzteil hinzufügen</button></div>
+</div>
+<div class="card tablecard fill">
+    {% if parts %}
+        <table>
+            <thead><tr><th>Beschreibung</th><th class="number">Auf Lager</th><th class="number">Menge</th><th class="number">EK</th><th class="number">VK</th><th class="number">Rabatt (netto)</th><th></th></tr></thead>
+            <tbody>
+            {% for part in parts %}
+                <tr>
+                    <td>{{ part.description }}</td>
+                    <td class="number">{{ '%g'|format(part.stock) }}</td>
+                    <td class="number">{{ '%g'|format(part.quantity) }}</td>
+                    <td class="number">{{ part.amount|currency }} €</td>
+                    <td class="number">{{ part.saleAmount|currency }} €</td>
+                    <td class="number">{{ ([part.discount, 0]|max)|currency }} €</td>
+                    <td class="number" style="white-space: nowrap"><button type="button" class="btn btn-secondary btn-sm" data-modal-open="stock-part-{{ part.id }}" title="Bestand buchen" aria-label="Bestand buchen für {{ part.description }}">+/−</button> <button type="button" class="btn btn-secondary btn-sm" data-modal-open="edit-part-{{ part.id }}">Bearbeiten</button></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% else %}<div class="empty">Noch keine Ersatzteile angelegt.</div>{% endif %}
+</div>
+
+{% for part in parts %}
+<dialog class="modal" id="stock-part-{{ part.id }}" aria-label="Bestand buchen">
+    <form method="post" action="{{ url_for('bookSparePartStock', partId=part.id) }}">
+        <div class="modal-head"><h2>Bestand buchen</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
+        <div class="modal-body">
+            <p>{{ part.description }} · auf Lager: <strong>{{ '%g'|format(part.stock) }}</strong></p>
+            <div class="field"><label>Anzahl</label><input type="text" inputmode="decimal" autocomplete="off" name="amount" required autofocus></div>
+        </div>
+        {# Enter must not pick a direction by itself, so a disabled button comes first. #}
+        <button type="submit" disabled hidden></button>
+        <div class="modal-foot"><span class="spacer"></span><button class="btn btn-danger" type="submit" name="direction" value="out">− Abgang</button><button class="btn btn-success" type="submit" name="direction" value="in">+ Zugang</button></div>
+    </form>
+</dialog>
+{% endfor %}
+
+{% for cost in [none] + parts %}
+{% set dialogId = 'edit-part-' ~ cost.id if cost else 'dialog-part' %}
+{% set title = 'Ersatzteil bearbeiten' if cost else 'Ersatzteil hinzufügen' %}
+<dialog class="modal" id="{{ dialogId }}" aria-label="{{ title }}">
+    <form method="post" action="{{ url_for('editSparePart', partId=cost.id) if cost else url_for('spareParts') }}">
+        <div class="modal-head"><h2>{{ title }}</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
+        <div class="modal-body">
+            <div class="field"><label>Beschreibung</label><input type="text" name="description" maxlength="200" value="{{ cost.description if cost else '' }}" required></div>
+            {% if not cost %}<div class="field"><label>Auf Lager (Anzahl)</label><input type="text" inputmode="decimal" autocomplete="off" name="stock" value="0"></div>{% endif %}
+            {% set costFieldSpan = 'span-6' %}
+            <div class="field">{% include "_cost_fields.html" %}</div>
+        </div>
+        <div class="modal-foot">
+            {% if cost %}<button class="btn btn-danger" type="submit" form="delete-part-{{ cost.id }}">Löschen</button>{% endif %}
+            <span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-primary" type="submit">Speichern</button>
+        </div>
+    </form>
+</dialog>
+{% if cost %}<form id="delete-part-{{ cost.id }}" method="post" action="{{ url_for('deleteSparePart', partId=cost.id) }}" onsubmit="return confirm('Dieses Ersatzteil endgültig löschen?')"></form>{% endif %}
+{% endfor %}
+{% endblock %}

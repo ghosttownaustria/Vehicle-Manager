@@ -1,5 +1,6 @@
 import calendar
 import io
+import json
 import os
 import re
 from datetime import date, datetime
@@ -592,6 +593,8 @@ class Cost(db.Model):
     discount = db.Column(db.Float, nullable=False, default=0)
     # JSON of the manually typed price fields, see cost_markup.js.
     manualFields = db.Column(db.Text)
+    # Set for positions taken from stock; editing or deleting them books the stock back.
+    sparePartId = db.Column(db.Integer)
     person = db.Column(db.String(100))
     date = db.Column(db.DateTime)
     order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False)
@@ -620,6 +623,19 @@ class Cost(db.Model):
     @property
     def isPaid(self):
         return any(invoice.isPaid for invoice in self.invoices)
+
+
+class SparePart(db.Model):
+    """Template for a position; the field names match Cost so form and calculation are shared."""
+    id = db.Column(db.Integer, primary_key=True)
+    description = db.Column(db.String(200), nullable=False)
+    amount = db.Column(db.Float, nullable=False, default=0)
+    saleAmount = db.Column(db.Float, nullable=False, default=0)
+    quantity = db.Column(db.Float, nullable=False, default=1)
+    markup = db.Column(db.String(10), nullable=False, default="manual")
+    discount = db.Column(db.Float, nullable=False, default=0)
+    manualFields = db.Column(db.Text)
+    stock = db.Column(db.Float, nullable=False, default=0)
 
 
 class WorkTime(db.Model):
@@ -803,6 +819,14 @@ def initializeDatabase():
                 'ALTER TABLE "user" '
                 "ADD COLUMN \"role\" VARCHAR(20) NOT NULL DEFAULT 'customer'"
             )
+
+    if "spare_part" in tableNames:
+        if "stock" not in {column["name"] for column in inspector.get_columns("spare_part")}:
+            migrations.append('ALTER TABLE "spare_part" ADD COLUMN "stock" FLOAT NOT NULL DEFAULT 0')
+
+    if "cost" in tableNames:
+        if "sparePartId" not in {column["name"] for column in inspector.get_columns("cost")}:
+            migrations.append('ALTER TABLE "cost" ADD COLUMN "sparePartId" INTEGER')
 
     if migrations:
         with db.engine.begin() as connection:
@@ -2309,6 +2333,7 @@ def order(orderId):
     return render_template(
         "order.html",
         order=orderItem,
+        spareParts=sortedSpareParts() if currentUser().canModifyVehicles else [],
         orderClocks=liveClocks([orderItem.id]) if currentUser().canModifyVehicles else [],
         costs=sorted(
             orderItem.costs,
@@ -2357,9 +2382,11 @@ def editOrder(orderId):
         return closedOrderRedirect(orderItem)
 
     if request.method == "POST":
-        orderItem.title = request.form.get("title", "").strip()
         orderItem.description = request.form.get("description", "").strip()
-        orderItem.date = parseFormDate(request.form.get("date"))
+        # the overview dialog posts only the description
+        if "title" in request.form:
+            orderItem.title = request.form["title"].strip()
+            orderItem.date = parseFormDate(request.form.get("date"))
         db.session.commit()
         flash("Auftrag wurde gespeichert.", "success")
         return redirect(url_for("order", orderId=orderItem.id))
@@ -2429,7 +2456,14 @@ def editCost(costId):
 
     if request.method == "POST":
         cost.description = request.form.get("description", "").strip()
+        oldQuantity = cost.quantity or 0
         applyCostForm(cost, request.form)
+        if cost.sparePartId and abs(cost.quantity) < float("inf"):
+            delta = oldQuantity - cost.quantity
+            if not changeStock(cost.sparePartId, delta, allowNegative=delta >= 0):
+                db.session.rollback()
+                flash("So viele sind nicht auf Lager.", "danger")
+                return redirect(url_for("editCost", costId=costId))
         cost.person = request.form.get("person", "").strip()
         cost.date = parseFormDate(request.form.get("date"))
         db.session.commit()
@@ -2513,6 +2547,8 @@ def deleteCost(costId):
     if orderItem.isClosed:
         return closedOrderRedirect(orderItem)
 
+    if cost.sparePartId:
+        changeStock(cost.sparePartId, cost.quantity or 0)
     db.session.delete(cost)
     db.session.commit()
     flash("Position wurde gelöscht.", "success")
@@ -2692,6 +2728,136 @@ def invoiceOrder(orderId):
         paidCount=paidCount,
         workerGroups=groupHoursByPerson(times) or [("", 0)],
     )
+
+
+def saveSparePart(part, message):
+    part.description = request.form.get("description", "").strip()
+    try:
+        applyCostForm(part, request.form)
+        if part.id is None:
+            part.stock = parseFormAmount(request.form.get("stock"))
+            if not 0 <= part.stock < float("inf"):
+                raise ValueError(part.stock)
+    except ValueError:
+        part.description = ""
+    if not part.description:
+        db.session.rollback()
+        flash("Bitte Beschreibung und gültige Zahlen angeben.", "danger")
+    else:
+        db.session.add(part)
+        db.session.commit()
+        flash(message, "success")
+    return redirect(url_for("spareParts"))
+
+
+@app.route("/spare_parts", methods=["GET", "POST"])
+@loginRequired
+def spareParts():
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+    if request.method == "POST":
+        return saveSparePart(SparePart(), "Ersatzteil wurde hinzugefügt.")
+    return render_template("spare_parts.html", parts=sortedSpareParts())
+
+
+def sortedSpareParts():
+    return SparePart.query.order_by(db.func.lower(SparePart.description)).all()
+
+
+@app.route("/spare_parts/<int:partId>/edit", methods=["POST"])
+@loginRequired
+def editSparePart(partId):
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+    return saveSparePart(SparePart.query.get_or_404(partId), "Ersatzteil wurde gespeichert.")
+
+
+def changeStock(partId, delta, allowNegative=True):
+    """Add delta in one SQL statement; returns False if nothing was booked."""
+    newStock = db.func.round(SparePart.stock + delta, 3)
+    query = SparePart.query.filter(SparePart.id == partId)
+    if not allowNegative:
+        query = query.filter(newStock >= 0)
+    return query.update({SparePart.stock: newStock}, synchronize_session="fetch") == 1
+
+
+@app.route("/spare_parts/<int:partId>/stock", methods=["POST"])
+@loginRequired
+def bookSparePartStock(partId):
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+    part = SparePart.query.get_or_404(partId)
+    try:
+        amount = parseFormAmount(request.form.get("amount"))
+    except ValueError:
+        amount = 0
+    direction = {"in": 1, "out": -1}.get(request.form.get("direction"))
+    if not direction or not 0 < amount < float("inf"):
+        flash("Bitte eine Anzahl größer als 0 angeben.", "danger")
+    elif not changeStock(part.id, direction * amount, allowNegative=direction > 0):
+        flash("So viele sind nicht auf Lager.", "danger")
+    else:
+        db.session.commit()
+        flash("Bestand wurde gebucht.", "success")
+    return redirect(url_for("spareParts"))
+
+
+@app.route("/spare_parts/<int:partId>/delete", methods=["POST"])
+@loginRequired
+def deleteSparePart(partId):
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+    part = SparePart.query.get_or_404(partId)
+    Cost.query.filter_by(sparePartId=part.id).update({Cost.sparePartId: None})
+    db.session.delete(part)
+    db.session.commit()
+    flash("Ersatzteil wurde gelöscht.", "success")
+    return redirect(url_for("spareParts"))
+
+
+@app.route("/order/<int:orderId>/add_spare_parts", methods=["POST"])
+@loginRequired
+def addSpareParts(orderId):
+    """Copy the chosen parts into the order; later changes to a part leave the order alone."""
+    orderItem = Order.query.get_or_404(orderId)
+    if not canModifyVehicleData() or not canAccessOrder(orderItem):
+        return accessDeniedRedirect()
+    if orderItem.isClosed:
+        return closedOrderRedirect(orderItem)
+
+    added = 0
+    for partId in request.form.getlist("partId", type=int):
+        part = db.session.get(SparePart, partId)
+        try:
+            quantity = parseFormQuantity(request.form.get(f"quantity_{partId}"))
+        except ValueError:
+            quantity = 0
+        if not part or not 0 < quantity < float("inf"):
+            db.session.rollback()
+            flash("Ungültige Auswahl oder Menge, es wurde nichts hinzugefügt.", "danger")
+            return redirect(url_for("order", orderId=orderItem.id, _anchor="order-costs"))
+        manual = json.loads(part.manualFields or "{}")
+        if quantity != part.quantity:
+            manual.pop("price", None)  # a typed total only fits the stored quantity
+        # "Außer Haus": not taken from our shelf, so no stock link either.
+        outside = f"outside_{partId}" in request.form
+        db.session.add(Cost(
+            order=orderItem, description=part.description, quantity=quantity,
+            amount=part.amount, saleAmount=part.saleAmount, discount=part.discount,
+            markup=part.markup, manualFields=json.dumps(manual) if manual else None,
+            person=request.form.get("person", "").strip(), date=datetime.now(),
+            sparePartId=None if outside else part.id,
+        ))
+        if not outside and not changeStock(part.id, -quantity, allowNegative=False):
+            message = f"{part.description}: nicht genug auf Lager, es wurde nichts hinzugefügt."
+            db.session.rollback()
+            flash(message, "danger")
+            return redirect(url_for("order", orderId=orderId, _anchor="order-costs"))
+        added += 1
+    db.session.commit()
+    flash(f"{added} Position(en) hinzugefügt." if added else "Kein Ersatzteil ausgewählt.",
+          "success" if added else "warning")
+    return redirect(url_for("order", orderId=orderItem.id, _anchor="order-costs"))
 
 
 @app.route("/invoices")

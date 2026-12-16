@@ -193,9 +193,11 @@ def orderBanner(order, styles):
         ]
     ]
     if order.description:
-        data.append([Paragraph(safeText(order.description), styles["body"]), ""])
+        description = "<br/>".join(safeText(order.description).splitlines())
+        data.append([Paragraph(description, styles["body"]), ""])
 
-    table = Table(data, colWidths=fitWidths([0.72, 0.28]), hAlign="LEFT")
+    # splitInRow: a description longer than one page must break instead of failing
+    table = Table(data, colWidths=fitWidths([0.72, 0.28]), hAlign="LEFT", splitInRow=1)
     tableStyle = [
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),

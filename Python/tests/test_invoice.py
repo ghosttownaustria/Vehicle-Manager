@@ -39,6 +39,14 @@ class InvoiceTests(unittest.TestCase):
         db.drop_all()
         self.context.pop()
 
+    def test_description_only_edit_keeps_title_and_date(self):
+        before = (self.order.title, self.order.date)
+        self.client.post(f"/order/{self.order.id}/edit", data={"description": "a\nb"})
+        self.assertEqual(self.order.description, "a\nb")
+        self.assertEqual((self.order.title, self.order.date), before)
+        html = self.client.get(f"/order/{self.order.id}").get_data(as_text=True)
+        self.assertIn('id="dialog-description"', html)
+
     def test_purchase_total_uses_quantity(self):
         self.assertEqual(directOrderTotals(self.order)[0], 30)
 

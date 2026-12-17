@@ -22,7 +22,8 @@ from flask_sqlalchemy import SQLAlchemy
 from markupsafe import Markup
 from brandLogos import brandLogoUrl
 from historyProjection import projectMileage
-from inspectionSchedule import buildInspectionStatus
+from vinDecoder import DETAIL_LABELS, decodeVin, parseStoredDetails
+from inspectionSchedule import buildInspectionStatus, joinRegistration, splitRegistration
 from fuelStatistics import buildFuelStatistics
 from pdfReports import (
     buildInvoicePdf,
@@ -252,6 +253,7 @@ class Vehicle(db.Model):
     brand = db.Column(db.String(100))
     model = db.Column(db.String(100))
     vin = db.Column(db.String(50))
+    vinData = db.Column(db.Text)
 
     firstRegistration = db.Column(db.String(20))
     engineOil = db.Column(db.String(50))
@@ -296,6 +298,15 @@ class Vehicle(db.Model):
         cascade="all, delete-orphan",
         order_by="ServiceInterval.id",
     )
+
+    @property
+    def firstRegistrationParts(self):
+        return splitRegistration(self.firstRegistration)
+
+    @property
+    def vinDetails(self):
+        stored = parseStoredDetails(self.vinData)
+        return [(label, stored[key]) for key, label in DETAIL_LABELS.items() if key in stored]
 
     @property
     def displayName(self):
@@ -745,6 +756,8 @@ def initializeDatabase():
             migrations.append(
                 'ALTER TABLE "vehicle" ADD COLUMN "lastOpenedAt" DATETIME'
             )
+        if "vinData" not in vehicleColumns:
+            migrations.append('ALTER TABLE "vehicle" ADD COLUMN "vinData" TEXT')
 
     if "order" in tableNames:
         orderColumns = {
@@ -1718,6 +1731,8 @@ def addVehicle():
     if request.method == "POST":
         try:
             intervals = parseServiceIntervalsFromForm(request.form)
+            registration = joinRegistration(
+                request.form.get("regDay"), request.form.get("regMonth"), request.form.get("regYear"))
         except ValueError as error:
             flash(str(error), "danger")
             return render_template(
@@ -1729,7 +1744,8 @@ def addVehicle():
             brand=request.form.get("brand", "").strip(),
             model=request.form.get("model", "").strip(),
             vin=request.form.get("vin", "").strip(),
-            firstRegistration=request.form.get("firstRegistration", "").strip(),
+            vinData=json.dumps(parseStoredDetails(request.form.get("vinData"))),
+            firstRegistration=registration,
             engineOil=request.form.get("engineOil", "").strip(),
             gearboxOil=request.form.get("gearboxOil", "").strip(),
             diffOil=request.form.get("diffOil", "").strip(),
@@ -2102,6 +2118,17 @@ def deleteFuelEntry(vehicleId, entryId):
     ))
 
 
+@app.route("/api/vin/<vin>")
+@loginRequired
+def vinLookup(vin):
+    if not canModifyVehicleData():
+        return jsonify({"error": "Keine Berechtigung."}), 403
+    result = decodeVin(vin)
+    if not currentUser().isAdmin:
+        result.pop("raw", None)
+    return jsonify(result)
+
+
 @app.route("/edit_vehicle/<int:vehicleId>", methods=["GET", "POST"])
 @loginRequired
 def editVehicle(vehicleId):
@@ -2112,6 +2139,8 @@ def editVehicle(vehicleId):
     if request.method == "POST":
         try:
             intervals = parseServiceIntervalsFromForm(request.form)
+            registration = joinRegistration(
+                request.form.get("regDay"), request.form.get("regMonth"), request.form.get("regYear"))
         except ValueError as error:
             flash(str(error), "danger")
             return render_template(
@@ -2122,9 +2151,8 @@ def editVehicle(vehicleId):
         vehicleItem.brand = request.form.get("brand", "").strip()
         vehicleItem.model = request.form.get("model", "").strip()
         vehicleItem.vin = request.form.get("vin", "").strip()
-        vehicleItem.firstRegistration = request.form.get(
-            "firstRegistration", ""
-        ).strip()
+        vehicleItem.vinData = json.dumps(parseStoredDetails(request.form.get("vinData")))
+        vehicleItem.firstRegistration = registration
         vehicleItem.engineOil = request.form.get("engineOil", "").strip()
         vehicleItem.gearboxOil = request.form.get("gearboxOil", "").strip()
         vehicleItem.diffOil = request.form.get("diffOil", "").strip()

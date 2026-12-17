@@ -588,15 +588,6 @@
         .dash-grid > .card { overflow: auto; min-height: 0; }
         .quick-actions { display: grid; gap: 8px; margin-top: 10px; }
         @media (prefers-reduced-motion: reduce) { .live i { animation: none; } }
-        .toasts { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: grid; gap: 8px; width: min(360px, calc(100vw - 40px)); }
-        .toast { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); cursor: pointer; animation: toast-in .25s var(--ease); transition: opacity .2s var(--ease), transform .2s var(--ease); }
-        .toast::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--muted); }
-        .toast-success::before { background: var(--success); }
-        .toast-danger::before { background: var(--danger); }
-        .toast-warning::before { background: var(--warning); }
-        .toast-info::before { background: var(--primary); }
-        .toast.out { opacity: 0; transform: translateY(8px) scale(.97); }
-        @keyframes toast-in { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
         .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
         .badge {
@@ -825,18 +816,10 @@
     <div class="modal-foot"><button class="btn btn-primary btn-xl" id="clock-go" form="clock-form" disabled>Auftrag wählen</button></div>
 </dialog>
 {% endif %}
-{% with messages = get_flashed_messages(with_categories=true) %}
-<div class="toasts" role="status" aria-live="polite">
-    {% for category, message in messages %}<div class="toast toast-{{ category }}">{{ message }}</div>{% endfor %}
-</div>
-{% endwith %}
+<script type="application/json" id="flashes">{{ get_flashed_messages(with_categories=true)|tojson }}</script>
+<script src="{{ url_for('static', filename='toaster.js') }}" defer></script>
 <script>
 (() => {
-    document.querySelectorAll(".toast").forEach(toast => {
-        const close = () => { toast.classList.add("out"); setTimeout(() => toast.remove(), 200); };
-        toast.addEventListener("click", close);
-        setTimeout(close, toast.classList.contains("toast-danger") ? 7000 : 4000);
-    });
     const pad = n => String(n).padStart(2, "0");
     const tick = () => document.querySelectorAll("[data-clock-start]").forEach(el => {
         const t = Math.max(0, Math.floor((Date.now() - new Date(el.dataset.clockStart)) / 1000));

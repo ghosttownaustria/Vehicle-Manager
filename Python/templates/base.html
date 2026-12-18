@@ -1,4 +1,18 @@
 {% from "_vehicle_name.html" import vehicleName %}
+{% macro icon(name) -%}
+{%- set paths = {
+    'wrench': 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z',
+    'car': 'M3 13l2-6h14l2 6v5H3zM3 13h18M7 18v2M17 18v2',
+    'clip': 'M9 3h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h6',
+    'users': 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+    'grid': 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
+    'clock': 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+    'search': 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
+    'pencil': 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z',
+    'printer': 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
+} -%}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ paths[name] }}"/></svg>
+{%- endmacro %}
 {% macro themeIcons() %}
 <svg class="theme-icon theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
 <svg class="theme-icon theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
@@ -27,14 +41,19 @@
     </script>
     <style>
         :root {
-            --bg: #f4f6f8;
+            --bg: #f6f6f7;
             --surface: #ffffff;
-            --surface-soft: #f8fafc;
-            --text: #17202a;
-            --muted: #667085;
-            --line: #e4e7ec;
-            --primary: #155eef;
-            --primary-dark: #004eeb;
+            --surface-soft: #f1f1f2;
+            --text: #18181b;
+            --muted: #6e6e76;
+            --line: #e6e6e8;
+            --primary: #f52d14;
+            --primary-dark: #dc2410;
+            --primary-ink: #c21f0a;
+            --ring: rgba(245, 45, 20, .22);
+            --side: #ededef;
+            --side-text: #4a4a52;
+            --side-mute: #8e8e96;
             --success: #067647;
             --success-soft: #ecfdf3;
             --success-border: #abefc6;
@@ -47,19 +66,21 @@
             --info-soft: #eff8ff;
             --info-border: #b2ddff;
             --info-text: #175cd3;
-            --accent-soft: #f5f9ff;
-            --accent-soft-border: #84adff;
-            --accent-soft-text: #1849a9;
+            --accent-soft: #ffefeb;
+            --accent-soft-border: #ffc9be;
+            --accent-soft-text: #c21f0a;
             --field-bg: #ffffff;
-            --field-border: #d0d5dd;
-            --badge-neutral-bg: #f2f4f7;
-            --badge-neutral-text: #475467;
-            --hover-border: #b2ccff;
-            --empty-border: #cfd4dc;
+            --field-border: #d6d6da;
+            --badge-neutral-bg: #f1f1f2;
+            --badge-neutral-text: #6e6e76;
+            --hover-border: #ffc9be;
+            --empty-border: #d6d6da;
             --overlay: rgba(16, 24, 40, .48);
-            --chart-grid: #e7ecf3;
-            --shadow: 0 12px 32px rgba(16, 24, 40, .08);
-            --radius: 14px;
+            --chart-grid: #e6e6e8;
+            --shadow: 0 0 0 1px rgba(0,0,0,.08), 0 12px 32px -4px rgba(0,0,0,.16);
+            --radius: 12px;
+            --edge: 0 0 0 1px var(--line);
+            --ease: cubic-bezier(.23, 1, .32, 1);
             color-scheme: light;
         }
         :root[data-theme="dark"] {
@@ -69,8 +90,13 @@
             --text: #e7eaf0;
             --muted: #93a1b6;
             --line: #283243;
-            --primary: #4c8dff;
-            --primary-dark: #2f6fe0;
+            --primary: #ff5a43;
+            --primary-dark: #e84630;
+            --primary-ink: #ff8a78;
+            --ring: rgba(255, 90, 67, .3);
+            --side: #0f1520;
+            --side-text: #b6c2d4;
+            --side-mute: #6b7c93;
             --success: #3ed690;
             --success-soft: rgba(62, 214, 144, .13);
             --success-border: rgba(62, 214, 144, .35);
@@ -80,17 +106,17 @@
             --danger: #f77b6b;
             --danger-soft: rgba(247, 123, 107, .14);
             --danger-border: rgba(247, 123, 107, .38);
-            --info-soft: rgba(76, 141, 255, .14);
-            --info-border: rgba(76, 141, 255, .38);
-            --info-text: #83b2ff;
-            --accent-soft: rgba(76, 141, 255, .14);
-            --accent-soft-border: #3f6fd6;
-            --accent-soft-text: #9dc0ff;
+            --info-soft: rgba(255, 90, 67, .12);
+            --info-border: rgba(255, 90, 67, .35);
+            --info-text: #ff8a78;
+            --accent-soft: rgba(255, 90, 67, .12);
+            --accent-soft-border: #c9402d;
+            --accent-soft-text: #ff8a78;
             --field-bg: #0f1520;
             --field-border: #323d51;
             --badge-neutral-bg: rgba(231, 234, 240, .1);
             --badge-neutral-text: #c2cbdb;
-            --hover-border: #3f6fd6;
+            --hover-border: #c9402d;
             --empty-border: #323d51;
             --overlay: rgba(2, 5, 10, .64);
             --chart-grid: #283243;
@@ -103,15 +129,19 @@
             margin: 0;
             color: var(--text);
             background: var(--bg);
-            font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            -webkit-font-smoothing: antialiased;
             transition: background-color .15s ease, color .15s ease;
         }
-        a { color: var(--primary); text-decoration: none; }
+        h1, h3 { text-wrap: balance; }
+        a { color: var(--primary-ink); text-decoration: none; }
         a:hover { text-decoration: underline; }
+        :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        td, th, .stat-value { font-variant-numeric: tabular-nums; }
         h1, h2, h3 { margin-top: 0; line-height: 1.2; }
-        h1 { font-size: clamp(1.6rem, 3vw, 2.25rem); }
-        h2 { font-size: 1.25rem; }
-        h3 { font-size: 1rem; }
+        h1 { font-size: 22px; letter-spacing: -.01em; }
+        h2 { font-size: 18px; }
+        h3 { font-size: 15px; margin-bottom: 10px; }
         p { margin-top: 0; }
         form { margin: 0; }
 
@@ -148,67 +178,105 @@
         .vehicle-name-heading { gap: 12px; }
         .vehicle-name-heading .vehicle-logo { width: 44px; height: 44px; }
 
-        .topbar {
-            position: sticky;
-            top: 0;
-            z-index: 20;
-            background: #101828;
-            color: white;
-            box-shadow: 0 3px 12px rgba(16, 24, 40, .18);
+        /* App-Shell: feste Seitenleiste + Kopfzeile, nur eigene Boxen scrollen */
+        body.shell { overflow: hidden; }
+        .app {
+            display: grid;
+            grid-template-columns: 220px minmax(0, 1fr);
+            grid-template-rows: 44px minmax(0, 1fr);
+            height: 100vh;
+            height: 100dvh;
         }
-        .topbar-inner {
-            width: min(1180px, calc(100% - 32px));
-            min-height: 64px;
-            margin: 0 auto;
+        .side {
+            grid-row: 1 / 3;
+            display: flex;
+            flex-direction: column;
+            overflow: auto;
+            background: var(--side);
+            color: var(--side-text);
+            box-shadow: 1px 0 0 var(--field-border);
+            /* über Kopfzeile und Inhalt, sonst verdecken die den Trennstrich */
+            position: relative;
+            z-index: 6;
+        }
+        .side a {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            gap: 24px;
-        }
-        .brand {
-            color: white;
-            font-size: 1.05rem;
-            font-weight: 750;
-            letter-spacing: .01em;
-        }
-        .brand:hover { text-decoration: none; }
-        .nav {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            flex-wrap: wrap;
-        }
-        .nav a {
-            color: #d0d5dd;
-            padding: 8px 11px;
+            gap: 10px;
+            margin: 1px 8px;
+            padding: 8px 10px;
             border-radius: 8px;
+            color: var(--side-text);
             font-weight: 600;
+            transition: background-color .15s ease, color .15s ease;
         }
-        .nav a:hover, .nav a.active {
-            color: white;
-            background: rgba(255, 255, 255, .1);
-            text-decoration: none;
+        .side a:hover { background: rgba(128, 128, 128, .12); color: var(--text); text-decoration: none; }
+        .side a.active { background: rgba(128, 128, 128, .18); color: var(--text); }
+        .side a.active .icon { color: var(--primary); }
+        .side a.brand .icon { width: 28px; height: 28px; padding: 6px; background: var(--primary); border-radius: 8px; stroke: #fff; }
+        .side a.brand { height: 44px; margin: 0; padding: 0 16px; border-radius: 0; color: var(--text); font-size: 1.05rem; font-weight: 750; flex: none; }
+        .side a.brand:hover, .side a.brand:active { background: none; }
+        .side .cnt { margin-left: auto; padding: 1px 7px; border-radius: 99px; background: rgba(128, 128, 128, .18); font-size: .7rem; }
+        .side h4 { margin: 16px 18px 6px; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--side-mute); }
+        .side-user { margin-top: auto; padding: 12px 18px; border-top: 1px solid var(--field-border); font-size: .85rem; }
+        .side-user b { display: block; color: var(--text); }
+        .side-user a { display: inline; margin: 0; padding: 0; color: var(--primary-ink); }
+        .side-user a:hover { background: none; }
+        .icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+        .top {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 0 20px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--line);
         }
-        .nav-user {
-            color: #f2f4f7;
-            padding: 8px 11px;
-            font-weight: 700;
+        .quick-search { position: relative; flex: 1; max-width: 560px; }
+        .quick-search > .icon { position: absolute; left: 10px; top: 50%; margin-top: -8px; color: var(--muted); pointer-events: none; }
+        .quick-search input { padding: 5px 12px 5px 34px; background: var(--surface-soft); }
+        .search-hits {
+            position: absolute;
+            top: 42px;
+            left: 0;
+            right: 0;
+            z-index: 40;
+            max-height: 70vh;
+            overflow: auto;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: var(--surface);
+            box-shadow: var(--shadow);
         }
+        .search-hits[hidden] { display: none; }
+        .search-hits h5 { margin: 0; padding: 6px 14px; background: var(--surface-soft); color: var(--muted); font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; }
+        .search-hits a { display: block; padding: 8px 14px; color: var(--text); }
+        .search-hits a:hover, .search-hits a:focus { background: var(--surface-soft); text-decoration: none; }
+        .search-hits small { margin-left: 6px; color: var(--muted); }
+        .search-empty { padding: 10px 14px; color: var(--muted); }
+        .top-spacer { flex: 1; }
         .theme-toggle {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 38px;
-            height: 38px;
+            width: 30px;
+            height: 30px;
             flex: 0 0 auto;
             padding: 0;
-            border: 1px solid rgba(255, 255, 255, .16);
-            border-radius: 9px;
-            background: rgba(255, 255, 255, .06);
-            color: #f2f4f7;
+            border: 0;
+            border-radius: 8px;
+            background: var(--surface);
+            box-shadow: inset 0 0 0 1px var(--field-border);
+            color: var(--text);
             cursor: pointer;
+            transition: background-color .15s var(--ease), transform .12s var(--ease);
         }
-        .theme-toggle:hover { background: rgba(255, 255, 255, .14); }
+        .theme-toggle:active { transform: scale(.95); }
+        @media (hover: hover) { .theme-toggle:hover { background: var(--surface-soft); } }
+        .theme-toggle svg { width: 16px; height: 16px; }
+        .top .btn { height: 30px; gap: 6px; }
+        .top .btn .icon { width: 16px; height: 16px; }
+        .btn-icon-only { width: 30px; padding: 0; }
+        .btn-icon-only .icon { width: 16px; height: 16px; }
         .theme-icon { display: block; }
         :root[data-theme="dark"] .theme-icon-sun,
         :root:not([data-theme="dark"]) .theme-icon-moon { display: none; }
@@ -227,14 +295,29 @@
             width: min(1180px, calc(100% - 32px));
             margin: 28px auto 60px;
         }
+        body.shell main.page {
+            width: 100%;
+            margin: 0;
+            padding: 10px 20px 16px;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            overflow: hidden;
+        }
+        body.shell main.page > * { flex: none; }
+        /* Seite scrollt nie: zu hohe Formular-Karten scrollen in sich */
+        body.shell main.page > .card:not(.fill), body.shell main.page > form { flex: 0 1 auto; min-height: 0; overflow: auto; }
+        body.shell main.page.locked { overflow: hidden; }
+        body.shell main.page > .fill { flex: 1 1 0; min-height: 0; }
         .page-header {
             display: flex;
             align-items: flex-start;
             justify-content: space-between;
             gap: 24px;
-            margin-bottom: 22px;
+            margin-bottom: 8px;
         }
-        .page-header p { color: var(--muted); margin-bottom: 0; }
+        .page-header h1 { margin: 0; font-size: 19px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .page-header p { color: var(--muted); margin: 2px 0 0; }
         .actions {
             display: flex;
             gap: 9px;
@@ -243,10 +326,9 @@
         }
         .card {
             background: var(--surface);
-            border: 1px solid var(--line);
+            box-shadow: var(--edge);
             border-radius: var(--radius);
-            box-shadow: var(--shadow);
-            padding: 22px;
+            padding: 16px;
         }
         .card + .card { margin-top: 18px; }
         .card-header {
@@ -290,29 +372,36 @@
 
         .btn {
             display: inline-flex;
-            min-height: 40px;
             align-items: center;
             justify-content: center;
-            border: 1px solid transparent;
-            border-radius: 9px;
-            padding: 8px 14px;
+            border: 0;
+            border-radius: 8px;
+            padding: 6px 12px;
             background: var(--surface);
             color: var(--text);
+            box-shadow: inset 0 0 0 1px var(--field-border);
             cursor: pointer;
             font: inherit;
-            font-weight: 700;
+            font-weight: 650;
+            transition: background-color .15s var(--ease), box-shadow .15s var(--ease), transform .12s var(--ease);
             text-decoration: none;
             white-space: nowrap;
         }
-        .btn:hover { text-decoration: none; filter: brightness(.97); }
-        .btn-primary { background: var(--primary); color: white; }
-        .btn-primary:hover { background: var(--primary-dark); }
-        .btn-secondary { border-color: var(--line); background: var(--surface); }
-        .btn-success { background: var(--success); color: white; }
-        .btn-danger { background: var(--danger); color: white; }
-        .btn-warning { background: #dc6803; color: white; }
-        .btn-sm { min-height: 34px; padding: 5px 10px; font-size: .88rem; }
-        .btn-icon { min-width: 40px; padding: 8px; flex: 0 0 auto; }
+        .btn:active { transform: scale(.97); }
+        @media (hover: hover) {
+            .btn:hover { text-decoration: none; background: var(--surface-soft); }
+            .btn-primary:hover { background: var(--primary-dark); }
+            .btn-success:hover { filter: brightness(.9); background: var(--success); }
+            .btn-danger:hover { filter: brightness(.9); background: var(--danger); }
+        }
+        .btn-primary { background: var(--primary); color: white; box-shadow: none; }
+        .btn-secondary { background: var(--surface); }
+        .btn-success { background: var(--success); color: white; box-shadow: none; }
+        .btn-danger { background: var(--danger); color: white; box-shadow: none; }
+        .btn-warning { background: #dc6803; color: white; box-shadow: none; }
+        .btn-sm { padding: 3px 9px; font-size: 13px; }
+        .btn-icon { min-width: 34px; padding: 6px; flex: 0 0 auto; }
+        .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 
         .field { margin-bottom: 16px; }
         .field:last-child { margin-bottom: 0; }
@@ -323,20 +412,54 @@
         }
         input, textarea, select {
             width: 100%;
-            border: 1px solid var(--field-border);
-            border-radius: 9px;
-            padding: 10px 12px;
+            border: 0;
+            border-radius: 8px;
+            padding: 8px 10px;
             background: var(--field-bg);
+            box-shadow: inset 0 0 0 1px var(--field-border);
             color: var(--text);
             font: inherit;
+            transition: box-shadow .15s var(--ease);
         }
-        textarea { min-height: 110px; resize: vertical; }
+        textarea { min-height: 90px; resize: vertical; }
         input:focus, textarea:focus, select:focus {
-            outline: 3px solid rgba(21, 94, 239, .13);
-            border-color: var(--primary);
+            outline: 0;
+            box-shadow: inset 0 0 0 1px var(--primary), 0 0 0 3px var(--ring);
         }
-        input.is-auto { background: var(--surface-soft); color: var(--muted); }
-        input.is-conflict { border-color: var(--danger); background: var(--danger-soft); color: var(--text); }
+        input[type="radio"] { accent-color: var(--primary); box-shadow: none; }
+        input.is-manual { box-shadow: inset 0 0 0 2px var(--primary); font-weight: 700; }
+        .cost-error { color: var(--danger); }
+        /* Checkbox im shadcn/ui-Stil */
+        input[type="checkbox"] {
+            appearance: none;
+            display: inline-grid;
+            place-content: center;
+            width: 18px;
+            height: 18px;
+            flex: none;
+            margin: 0;
+            padding: 0;
+            border-radius: 5px;
+            box-shadow: inset 0 0 0 1px var(--field-border);
+            vertical-align: middle;
+            cursor: pointer;
+            transition: background-color .15s var(--ease), box-shadow .15s var(--ease);
+        }
+        input[type="checkbox"]::before {
+            content: "";
+            width: 5px;
+            height: 9px;
+            margin-top: -2px;
+            border: solid #fff;
+            border-width: 0 2px 2px 0;
+            transform: rotate(45deg);
+            opacity: 0;
+        }
+        input[type="checkbox"]:checked { background: var(--primary); box-shadow: none; }
+        input[type="checkbox"]:checked::before { opacity: 1; }
+        input[type="checkbox"]:focus-visible { box-shadow: 0 0 0 3px var(--ring), inset 0 0 0 1px var(--primary); }
+        input[type="checkbox"]:disabled { opacity: .5; cursor: not-allowed; }
+        label:where(:has(> input[type="checkbox"])) { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
         .checkbox-list {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -345,53 +468,139 @@
         .checkbox-item {
             display: flex;
             align-items: center;
-            gap: 9px;
-            min-height: 42px;
-            border: 1px solid var(--field-border);
-            border-radius: 9px;
-            padding: 9px 11px;
+            gap: 8px;
+            border-radius: 8px;
+            padding: 6px 10px;
+            box-shadow: inset 0 0 0 1px var(--field-border);
             background: var(--field-bg);
-            font-weight: 650;
+            font-weight: 600;
+            transition: background-color .12s var(--ease), box-shadow .12s var(--ease);
         }
-        .checkbox-item input {
-            width: auto;
-            margin: 0;
-        }
+        .checkbox-item:has(input:checked) { background: var(--surface-soft); }
         .hint { color: var(--muted); font-size: .84rem; margin-top: 5px; }
 
         .tabs {
             display: flex;
-            gap: 5px;
-            padding: 5px;
-            margin-bottom: 18px;
-            border: 1px solid var(--line);
-            border-radius: 11px;
-            background: var(--surface-soft);
-            width: fit-content;
+            gap: 2px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid var(--line);
         }
         .tab {
-            padding: 8px 13px;
-            border-radius: 8px;
+            padding: 8px 14px;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
             color: var(--muted);
             font-weight: 700;
         }
-        .tab.active {
+        .tab { transition: color .15s var(--ease), border-color .15s var(--ease); }
+        .tab.active { border-bottom-color: var(--primary); color: var(--text); }
+        .tab:hover { text-decoration: none; color: var(--text); }
+        .tab.active:hover { color: var(--text); }
+
+        /* Kennzahlenleiste (flach, mit Trennlinien), Werkzeugleiste, Tabellenkarten */
+        .strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
+        .strip.strip-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .strip.strip-filter { grid-template-columns: repeat(3, minmax(0, 1fr)) 1.6fr; }
+        .strip.strip-filter.strip-5 { grid-template-columns: repeat(4, minmax(0, 1fr)) 1.6fr; }
+        .strip .stat { padding: 0 16px; line-height: 1.25; border: 0; border-left: 1px solid var(--field-border); border-radius: 0; background: none; color: var(--text); }
+        .strip .stat:first-child { border-left: 0; padding-left: 2px; }
+        .strip a.stat:hover { text-decoration: none; }
+        .strip a.stat:hover .stat-value { color: var(--primary-ink); }
+        .strip .stat-label { font-size: 12px; }
+        .strip .stat-value { margin-top: 0; font-size: 17px; letter-spacing: -.01em; font-weight: 700; }
+        .strip .stat-sub { color: var(--muted); font-size: .75rem; font-weight: 650; }
+        .strip .strip-filter-box { display: flex; align-items: center; padding: 0 10px; }
+        .strip .strip-filter-box input { border: 0; background: none; padding: 8px 4px; }
+        .strip .strip-filter-box input:focus { outline: 0; }
+        .strip .strip-filter-box:only-of-type:first-child { grid-column: 1 / -1; }
+        .chip { display: inline-block; padding: 4px 12px; border: 0; box-shadow: inset 0 0 0 1px var(--field-border); border-radius: 999px; background: var(--surface); color: var(--muted); font-weight: 650; transition: background-color .15s var(--ease), color .15s var(--ease), transform .12s var(--ease); }
+        .chip:active { transform: scale(.96); }
+        .chip:hover { text-decoration: none; color: var(--text); }
+        .chip.on { background: var(--text); box-shadow: none; color: var(--surface); }
+        .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+        .toolbar input, .toolbar select { width: auto; padding: 6px 10px; }
+        .tablecard { padding: 0; overflow: auto; min-height: 0; }
+        .tablecard .card-header { padding: 12px 16px 6px; margin: 0; }
+        .tablecard th { position: sticky; top: 0; z-index: 1; background: var(--surface-soft); }
+        .tablecard td { padding: 9px 12px; }
+        tr[data-href] { cursor: pointer; }
+        tr[data-href]:hover { background: var(--surface-soft); }
+        .tablecard .empty { border: 0; border-radius: 0; }
+        .scroll-card { overflow: auto; min-height: 0; }
+        .page-body-grid { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); }
+        .page-body-grid > .card { overflow: auto; min-height: 0; margin: 0; }
+        .card + .card { margin-top: 0; }
+        dialog.modal {
+            width: min(680px, calc(100% - 24px));
+            max-height: calc(100dvh - 40px);
+            padding: 0;
+            border: 0;
+            border-radius: 14px;
             background: var(--surface);
             color: var(--text);
-            box-shadow: 0 1px 4px rgba(16, 24, 40, .1);
+            box-shadow: var(--shadow);
         }
-        .tab:hover { text-decoration: none; }
+        dialog.modal[open] { display: flex; flex-direction: column; animation: pop .2s var(--ease); }
+        dialog.modal::backdrop { background: var(--overlay); animation: fade .2s var(--ease); }
+        @keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+        @keyframes fade { from { opacity: 0; } }
+        @media (prefers-reduced-motion: reduce) { *, ::backdrop { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+        dialog.modal > form { display: flex; flex-direction: column; min-height: 0; max-height: calc(100dvh - 40px); }
+        .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+        .modal-head h2 { margin: 0; font-size: 1.05rem; }
+        .modal-body { padding: 16px 18px; overflow: auto; min-height: 0; }
+        .modal-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
+        .modal-foot .spacer { flex: 1; }
+        .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+        .chip.on { cursor: pointer; }
+        button.chip { cursor: pointer; font: inherit; font-weight: 650; }
+        .live { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 99px; background: var(--surface-soft); color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .live:hover { text-decoration: none; }
+        .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); animation: blink 1.4s ease-in-out infinite; }
+        @keyframes blink { 50% { opacity: .25; } }
+        .clock-list { display: grid; max-height: 190px; overflow: hidden auto; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); }
+        .clock-item { display: block; position: relative; margin: 0; padding: 9px 14px; border-bottom: 1px solid var(--line); font-weight: 400; cursor: pointer; transition: background-color .12s var(--ease); }
+        .clock-item:last-child { border-bottom: 0; }
+        .clock-item[hidden] { display: none; }
+        .clock-item input { position: absolute; opacity: 0; pointer-events: none; }
+        @media (hover: hover) { .clock-item:hover { background: var(--surface-soft); } }
+        .clock-item:has(input:checked) { background: var(--surface-soft); box-shadow: inset 3px 0 var(--primary); }
+        .clock-item:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: -2px; }
+        .scr { padding: 14px 16px; border-radius: 12px; background: var(--surface-soft); box-shadow: inset 0 0 0 1px var(--line); }
+        .scr-top { display: flex; justify-content: space-between; margin-bottom: 10px; color: var(--muted); font-size: 11.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+        .scr-main { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+        .scr-st { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 650; }
+        .scr-st i, .lvl1 i { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); animation: blink 1.4s ease-in-out infinite; }
+        .scr-title { margin: 2px 0; overflow: hidden; font-size: 18px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+        .scr-clk { color: var(--muted); font-size: 40px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .scr-clk.on { color: var(--text); }
+        .step { margin-top: 16px; }
+        .step > label { margin-bottom: 6px; color: var(--muted); font-size: 12px; letter-spacing: .05em; text-transform: uppercase; }
+        .step input[type="search"] { margin-bottom: 8px; }
+        .btn-xl { width: 100%; padding: 12px; font-size: 16px; }
+        .modal-foot .btn-xl { flex: 1; }
+        .lvl1 { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+        .lvl1 b { font-variant-numeric: tabular-nums; }
+        .lvnames { display: flex; align-items: center; gap: 8px; margin-top: 3px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+        .avs { display: inline-flex; padding-right: 6px; }
+        .av { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: -6px; border-radius: 50%; background: var(--badge-neutral-bg); color: var(--text); font-size: 9.5px; font-weight: 700; box-shadow: 0 0 0 2px var(--surface); }
+        .dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 14px; grid-template-rows: minmax(0, 1fr); }
+        .dash-grid > .card { overflow: auto; min-height: 0; }
+        .quick-actions { display: grid; gap: 8px; margin-top: 10px; }
+        @media (prefers-reduced-motion: reduce) { .live i { animation: none; } }
+        .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
         .badge {
             display: inline-flex;
             align-items: center;
             border-radius: 999px;
-            padding: 4px 9px;
-            font-size: .78rem;
-            font-weight: 750;
+            padding: 2px 9px;
+            font-size: 12px;
+            font-weight: 700;
         }
-        .badge-open { background: var(--success-soft); color: var(--success); }
-        .badge-closed { background: var(--badge-neutral-bg); color: var(--badge-neutral-text); }
+        .badge-open, .badge-closed { background: var(--badge-neutral-bg); color: var(--badge-neutral-text); }
+        .badge-open { color: var(--text); }
+        .badge-open::before { content: ""; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--success); }
 
         .list {
             display: grid;
@@ -414,16 +623,16 @@
         .table-wrap { overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; }
         th {
-            padding: 10px 12px;
+            padding: 8px 12px;
             border-bottom: 1px solid var(--line);
             color: var(--muted);
             text-align: left;
-            font-size: .78rem;
+            font-size: 11.5px;
             text-transform: uppercase;
-            letter-spacing: .04em;
+            letter-spacing: .05em;
         }
         td {
-            padding: 12px;
+            padding: 9px 12px;
             border-bottom: 1px solid var(--line);
             vertical-align: middle;
         }
@@ -467,16 +676,31 @@
         .section-title:first-child { margin-top: 0; }
         .login-shell { width: min(440px, 100%); margin: 70px auto; }
 
+        @media (max-width: 900px) {
+            body.shell { overflow: auto; }
+            .app { display: block; height: auto; }
+            .side { flex-direction: row; flex-wrap: wrap; overflow: visible; }
+            .side h4, .side-user { display: none; }
+            .side { flex-wrap: nowrap; overflow-x: auto; align-items: center; }
+            .side a { flex: none; }
+            .side a.brand { height: 40px; padding: 0 10px; }
+            .side a.brand { font-size: 0; gap: 0; }
+            .top { padding: 6px 14px; }
+            body.shell main.page { overflow: visible; }
+            body.shell main.page > .card:not(.fill), body.shell main.page > form { overflow: visible; }
+            body.shell main.page > .fill { flex: none; }
+            .dash-grid { grid-template-columns: 1fr; grid-template-rows: none; }
+            .strip, .strip.strip-filter, .strip.strip-filter.strip-5, .strip.strip-3 { grid-template-columns: 1fr 1fr; }
+            .page-body-grid { grid-template-columns: 1fr; grid-template-rows: none; }
+        }
         @media (max-width: 820px) {
             .span-3, .span-4, .span-6, .span-8 { grid-column: span 12; }
             .page-header { flex-direction: column; }
             .details { grid-template-columns: 1fr; }
-            .topbar-inner { align-items: flex-start; padding: 13px 0; flex-direction: column; gap: 8px; }
-            .topbar { position: static; }
             .page { margin-top: 20px; }
         }
         @media (max-width: 560px) {
-            .page, .topbar-inner { width: min(100% - 20px, 1180px); }
+            .page { width: min(100% - 20px, 1180px); }
             .card { padding: 16px; }
             .list-item { align-items: flex-start; flex-direction: column; }
             .actions { width: 100%; }
@@ -485,41 +709,63 @@
     </style>
     {% block head %}{% endblock %}
 </head>
-<body>
+<body class="{{ 'shell' if session.get('userId') else '' }}">
 {% if session.get("userId") %}
-<header class="topbar">
-    <div class="topbar-inner">
-        <a class="brand" href="{{ url_for('index') }}">Vehicle Manager</a>
-        <nav class="nav">
-            <a href="{{ url_for('index') }}"
-               class="{{ 'active' if request.endpoint in ['index', 'vehicle', 'addVehicle', 'editVehicle', 'addServiceHistory', 'editServiceHistory', 'addFuelEntry', 'editFuelEntry'] else '' }}">
-                Fahrzeuge
-            </a>
-            <a href="{{ url_for('orders') }}"
-               class="{{ 'active' if request.endpoint in ['orders', 'order', 'addOrder', 'editOrder', 'editCost', 'editTime', 'editIncome'] else '' }}">
-                Aufträge
-            </a>
-            {% if currentUser and currentUser.canModifyVehicles %}
-                <a href="{{ url_for('standardPositions') }}"
-                   class="{{ 'active' if request.endpoint in ['standardPositions', 'editStandardPosition'] else '' }}">
-                    Ersatzteile
-                </a>
-            {% endif %}
-            {% if currentUser and currentUser.canManageUsers %}
-                <a href="{{ url_for('users') }}"
-                   class="{{ 'active' if request.endpoint in ['users', 'editUser'] else '' }}">
-                    Benutzer
-                </a>
-            {% endif %}
-            {% if currentUser %}
-                <span class="nav-user">{{ currentUser.displayName }} · {{ currentUser.roleLabel }}</span>
-            {% endif %}
-            <a href="{{ url_for('logout') }}">Abmelden</a>
-            <button type="button" class="theme-toggle" data-theme-toggle aria-label="Farbschema wechseln" title="Farbschema wechseln">
-                {{ themeIcons() }}
-            </button>
-        </nav>
+<div class="app">
+<aside class="side">
+    <a class="brand" href="{{ url_for('dashboard') }}">{{ icon('wrench') }} Vehicle Manager</a>
+    <h4>Übersicht</h4>
+    <a href="{{ url_for('dashboard') }}" class="{{ 'active' if request.endpoint == 'dashboard' else '' }}">
+        {{ icon('grid') }} Dashboard
+    </a>
+    <h4>Stammdaten</h4>
+    <a href="{{ url_for('index') }}"
+       class="{{ 'active' if request.endpoint in ['index', 'vehicle', 'addVehicle', 'editVehicle', 'addServiceHistory', 'editServiceHistory', 'addFuelEntry', 'editFuelEntry'] else '' }}">
+        {{ icon('car') }} Fahrzeuge
+    </a>
+    <h4>Werkstatt</h4>
+    <a href="{{ url_for('orders') }}"
+       class="{{ 'active' if request.endpoint in ['orders', 'order', 'addOrder', 'editOrder', 'editCost', 'editTime', 'editIncome', 'invoiceOrder', 'servicePlan'] else '' }}">
+        {{ icon('clip') }} Aufträge
+    </a>
+    {% if currentUser and currentUser.canModifyVehicles %}
+        <a href="{{ url_for('spareParts') }}" class="{{ 'active' if request.endpoint == 'spareParts' else '' }}">
+            {{ icon('wrench') }} Ersatzteile
+        </a>
+        <a href="{{ url_for('standardPositions') }}" class="{{ 'active' if request.endpoint in ['standardPositions', 'editStandardPosition'] else '' }}">
+            {{ icon('clip') }} Standardpositionen
+        </a>
+        <a href="{{ url_for('invoices') }}" class="{{ 'active' if request.endpoint == 'invoices' else '' }}">
+            {{ icon('clip') }} Rechnungen
+        </a>
+    {% endif %}
+    {% if currentUser and currentUser.canManageUsers %}
+        <h4>Verwaltung</h4>
+        <a href="{{ url_for('users') }}"
+           class="{{ 'active' if request.endpoint in ['users', 'editUser'] else '' }}">
+            {{ icon('users') }} Benutzer
+        </a>
+    {% endif %}
+    {% if currentUser %}
+        <div class="side-user"><b>{{ currentUser.displayName }}</b>{{ currentUser.roleLabel }} · <a href="{{ url_for('logout') }}">Abmelden</a></div>
+    {% endif %}
+</aside>
+<header class="top">
+    <div class="quick-search" data-search-url="{{ url_for('search') }}">
+        {{ icon('search') }}
+        <input type="search" id="quick-search-input" placeholder="Schnellsuche: Fahrzeuge, Aufträge, Servicehistorie, Benutzer …" autocomplete="off" aria-label="Schnellsuche">
+        <div class="search-hits" id="quick-search-hits" hidden></div>
     </div>
+    <span class="top-spacer"></span>
+    {% if currentUser and currentUser.canModifyVehicles %}
+        {% if myClock %}
+            <a class="live" href="{{ url_for('order', orderId=myClock.order_id) }}" title="Laufender Timer: {{ myClock.order.title }}"><i></i><span data-clock-start="{{ myClock.startedAt.isoformat() }}"></span></a>
+        {% endif %}
+        <button type="button" class="btn btn-secondary btn-sm" data-modal-open="clock-dialog">{{ icon('clock') }}&nbsp;Stempeluhr</button>
+    {% endif %}
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Farbschema wechseln" title="Farbschema wechseln">
+        {{ themeIcons() }}
+    </button>
 </header>
 {% else %}
 <button type="button" class="theme-toggle theme-toggle-standalone" data-theme-toggle aria-label="Farbschema wechseln" title="Farbschema wechseln">
@@ -527,14 +773,155 @@
 </button>
 {% endif %}
 
-<main class="page">
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% for category, message in messages %}
-            <div class="alert alert-{{ category }}">{{ message }}</div>
-        {% endfor %}
-    {% endwith %}
+<main class="page{% block mainclass %}{% endblock %}">
 
     {% block content %}{% endblock %}
 </main>
+{% if session.get("userId") %}</div>{% endif %}
+{% if session.get("userId") and currentUser and currentUser.canModifyVehicles %}
+<dialog class="modal" id="clock-dialog" style="width: min(600px, calc(100% - 24px))" data-running-order="{{ myClock.order_id if myClock else '' }}">
+    <div class="modal-head"><h2>Stempeluhr</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
+    <div class="modal-body">
+        <div class="scr">
+            <div class="scr-top"><span>{{ currentUser.displayName }}</span><span data-today></span></div>
+            <div class="scr-main">
+                <div style="min-width: 0">
+                    {% if myClock %}
+                        <div class="scr-st"><i></i>Gestempelt seit {{ myClock.startedAt.strftime('%H:%M') }}</div>
+                        <div class="scr-title">{{ myClock.order.title }}</div>
+                        <div class="muted">{{ myClock.order.vehicle.displayName }}{% if myClock.order.vehicle.licensePlate %} · {{ myClock.order.vehicle.licensePlate }}{% endif %}{% if myClock.description %} · {{ myClock.description }}{% endif %}</div>
+                    {% else %}
+                        <div class="scr-st">Nicht gestempelt</div>
+                        <div class="scr-title">Bereit</div>
+                        <div class="muted">Auftrag wählen, Tätigkeit angeben, anstempeln.</div>
+                    {% endif %}
+                </div>
+                {% if myClock %}<div class="scr-clk on" data-clock-start="{{ myClock.startedAt.isoformat() }}"></div>{% else %}<div class="scr-clk" data-now></div>{% endif %}
+            </div>
+            {% if myClock %}<form method="post" action="{{ url_for('clockStop') }}" style="margin-top: 12px"><button class="btn btn-danger btn-xl">Abstempeln</button></form>{% endif %}
+        </div>
+        <form method="post" action="{{ url_for('clockStart') }}" id="clock-form">
+            <div class="step"><label for="clock-search">1 · Auftrag</label>
+                <input id="clock-search" type="search" autocomplete="off" placeholder="Titel, Kennzeichen, Kunde, Auftragsnr. …">
+                <div class="clock-list" id="clock-list">
+                {% for item in clockOrders %}
+                    <label class="clock-item" data-text="{{ (item.id|string ~ ' ' ~ item.title ~ ' ' ~ (item.vehicle.displayName or '') ~ ' ' ~ (item.vehicle.licensePlate or '') ~ ' ' ~ (item.vehicle.vin or ''))|lower }}">
+                        <input type="radio" name="orderId" value="{{ item.id }}" data-title="{{ item.title }}" required>
+                        <span><b>{{ item.title }}</b>{% if myClock and myClock.order_id == item.id %} <span class="badge badge-open">Läuft bei dir</span>{% endif %}<br><span class="muted">{{ item.vehicle.displayName }}{% if item.vehicle.licensePlate %} · {{ item.vehicle.licensePlate }}{% endif %} · Auftrag {{ item.id }}</span></span>
+                    </label>
+                {% else %}<div class="empty">Keine offenen Aufträge.</div>{% endfor %}
+                </div></div>
+            <div class="step"><label for="clock-desc">2 · Tätigkeit</label>
+                <div class="chips">{% for act in ['Diagnose', 'Montage', 'Ausbau', 'Prüfung', 'Reinigung', 'Sonstiges'] %}<button type="button" class="chip" data-clock-act="{{ act }}">{{ act }}</button>{% endfor %}</div>
+                <input id="clock-desc" name="description" maxlength="200" placeholder="oder eigene Tätigkeit eingeben"></div>
+        </form>
+    </div>
+    <div class="modal-foot"><button class="btn btn-primary btn-xl" id="clock-go" form="clock-form" disabled>Auftrag wählen</button></div>
+</dialog>
+{% endif %}
+<script type="application/json" id="flashes">{{ get_flashed_messages(with_categories=true)|tojson }}</script>
+<script src="{{ url_for('static', filename='toaster.js') }}" defer></script>
+<script>
+(() => {
+    const pad = n => String(n).padStart(2, "0");
+    const tick = () => document.querySelectorAll("[data-clock-start]").forEach(el => {
+        const t = Math.max(0, Math.floor((Date.now() - new Date(el.dataset.clockStart)) / 1000));
+        el.textContent = `${pad(Math.floor(t / 3600))}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}`;
+    });
+    const tickAll = () => {
+        tick();
+        document.querySelectorAll("[data-now]").forEach(el => el.textContent = new Date().toLocaleTimeString("de-AT"));
+        document.querySelectorAll("[data-starts]").forEach(el => {
+            const ms = el.dataset.starts.split(",").reduce((sum, iso) => sum + Math.max(0, Date.now() - new Date(iso)), 0), t = Math.floor(ms / 1000);
+            el.textContent = `${pad(Math.floor(t / 3600))}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}`;
+        });
+    };
+    tickAll(); setInterval(tickAll, 1000);
+    const clockDialog = document.getElementById("clock-dialog"), clockGo = document.getElementById("clock-go");
+    function syncClock() {
+        if (!clockGo) return;
+        const picked = clockDialog.querySelector("[name=orderId]:checked");
+        clockGo.disabled = !picked || picked.value === clockDialog.dataset.runningOrder;
+        clockGo.textContent = picked ? (clockDialog.dataset.runningOrder ? "Wechseln auf " : "Anstempeln auf ") + picked.dataset.title : "Auftrag wählen";
+    }
+    function preselectClock(orderId) {
+        if (!clockDialog) return;
+        const radio = orderId && clockDialog.querySelector(`[name=orderId][value="${orderId}"]`);
+        if (radio) { radio.checked = true; radio.closest(".clock-item").scrollIntoView({block: "nearest"}); }
+        syncClock();
+    }
+    clockDialog?.addEventListener("change", syncClock);
+    document.querySelectorAll("[data-today]").forEach(el => el.textContent = new Date().toLocaleDateString("de-AT", {weekday: "short", day: "2-digit", month: "2-digit", year: "numeric"}));
+    const clockSearch = document.getElementById("clock-search");
+    clockSearch?.addEventListener("input", () => {
+        const term = clockSearch.value.trim().toLowerCase();
+        for (const item of document.querySelectorAll(".clock-item")) item.hidden = term && !item.dataset.text.includes(term);
+    });
+    document.addEventListener("click", event => {
+        const chip = event.target.closest("[data-clock-act]");
+        if (!chip) return;
+        const field = document.getElementById("clock-desc");
+        field.value = field.value === chip.dataset.clockAct ? "" : chip.dataset.clockAct;
+        document.querySelectorAll("[data-clock-act]").forEach(c => c.classList.toggle("on", c.dataset.clockAct === field.value));
+    });
+    // ?open=<Dialog-ID> öffnet den Dialog direkt (Schnellzugriff im Dashboard).
+    document.getElementById(new URLSearchParams(location.search).get("open"))?.showModal?.();
+    document.addEventListener("click", event => {
+        const opener = event.target.closest("[data-modal-open]");
+        if (opener) {
+            if (opener.dataset.modalOpen === "clock-dialog") preselectClock(opener.dataset.clockOrder || document.body.dataset.clockOrder);
+            document.getElementById(opener.dataset.modalOpen)?.showModal();
+            return;
+        }
+        const closer = event.target.closest("[data-modal-close]");
+        if (closer) { closer.closest("dialog")?.close(); return; }
+        const row = event.target.closest("tr[data-href]");
+        if (row && !event.target.closest("a, button, input, select, label")) window.location.href = row.dataset.href;
+    });
+    const box = document.querySelector(".quick-search");
+    if (!box) return;
+    const input = box.querySelector("input"), hits = box.querySelector(".search-hits");
+    let timer = 0, serial = 0;
+    function show(groups) {
+        hits.replaceChildren();
+        if (!groups.length) {
+            const none = document.createElement("div");
+            none.className = "search-empty";
+            none.textContent = "Keine Treffer";
+            hits.append(none);
+        }
+        for (const group of groups) {
+            const title = document.createElement("h5");
+            title.textContent = group.title;
+            hits.append(title);
+            for (const item of group.items) {
+                const link = document.createElement("a");
+                link.href = item.url;
+                link.textContent = item.label;
+                if (item.meta) {
+                    const meta = document.createElement("small");
+                    meta.textContent = item.meta;
+                    link.append(meta);
+                }
+                hits.append(link);
+            }
+        }
+        hits.hidden = false;
+    }
+    input.addEventListener("input", () => {
+        clearTimeout(timer);
+        const term = input.value.trim();
+        if (!term) { hits.hidden = true; return; }
+        timer = setTimeout(async () => {
+            const mine = ++serial;
+            const response = await fetch(`${box.dataset.searchUrl}?q=${encodeURIComponent(term)}`, {headers: {Accept: "application/json"}});
+            if (response.ok && mine === serial) show(await response.json());
+        }, 150);
+    });
+    document.addEventListener("click", event => { if (!box.contains(event.target)) hits.hidden = true; });
+    input.addEventListener("focus", () => { if (hits.children.length) hits.hidden = false; });
+    input.addEventListener("keydown", event => { if (event.key === "Escape") hits.hidden = true; });
+})();
+</script>
 </body>
 </html>

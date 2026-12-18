@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Vehicle Manager{% endblock %}
+{% block mainclass %} locked{% endblock %}
+{% block content %}
+<div class="page-header"><h1>Dashboard</h1></div>
+
+<div class="strip">
+    <a class="stat" href="{{ url_for('index') }}"><div class="stat-label">Fahrzeuge</div><div class="stat-value">{{ vehicleCount }}</div></a>
+    <a class="stat" href="{{ url_for('orders') }}"><div class="stat-label">Offene Aufträge</div><div class="stat-value positive">{{ openOrders|length }}</div></a>
+    <a class="stat" href="{{ url_for('orders', status='closed') }}"><div class="stat-label">Geschlossene Aufträge</div><div class="stat-value">{{ closedOrderCount }}</div></a>
+    <a class="stat" href="{{ url_for('orders') }}"><div class="stat-label">Offene Einnahmen</div><div class="stat-value">{{ openIncome|fuelNumber(2) }} €</div></a>
+</div>
+
+<div class="dash-grid fill"{% if not currentUser.canModifyVehicles %} style="grid-template-columns: minmax(0, 1fr)"{% endif %}>
+    <div class="card tablecard">
+        {% if openOrders %}
+        <table>
+            <thead><tr><th>Offene Aufträge</th><th>Fahrzeug</th><th>Angelegt</th>{% if currentUser.canModifyVehicles %}<th>Live</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for order in openOrders %}
+                <tr data-href="{{ url_for('order', orderId=order.id) }}">
+                    <td><a class="list-title" href="{{ url_for('order', orderId=order.id) }}">{{ order.title }}</a></td>
+                    <td>{{ vehicleName(order.vehicle) }}</td>
+                    <td>{{ order.date|dateTime }}</td>
+                    {% if currentUser.canModifyVehicles %}
+                    <td>{% set live = clocksByOrder.get(order.id, []) %}{% if live %}
+                        <div class="lvc" title="{% for c in live %}{{ c.user.displayName }}{% if not loop.last %}&#10;{% endif %}{% endfor %}"><div class="lvl1"><i></i><b data-starts="{% for c in live %}{{ c.startedAt.isoformat() }}{% if not loop.last %},{% endif %}{% endfor %}"></b><span class="muted">{{ '1 Person' if live|length == 1 else live|length ~ ' Personen' }}</span></div>
+                        <div class="lvnames"><span class="avs">{% for c in live %}<span class="av">{{ c.user.displayName.split()|map('first')|join('')|upper|truncate(2, True, '') }}</span>{% endfor %}</span>{% for c in live %}{{ c.user.displayName }}{% if not loop.last %} · {% endif %}{% endfor %}</div></div>
+                        {% endif %}</td>
+                    {% endif %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}<div class="empty">Keine offenen Aufträge</div>{% endif %}
+    </div>
+    {% if currentUser.canModifyVehicles %}
+    <div class="card">
+        <h3>Schnellzugriff</h3>
+        <div class="quick-actions">
+            <button type="button" class="btn btn-secondary" data-modal-open="clock-dialog">Zeiterfassung</button>
+            <a class="btn btn-secondary" href="{{ url_for('addVehicle') }}">+ Fahrzeug hinzufügen</a>
+            <button type="button" class="btn btn-secondary" data-modal-open="new-order-dialog">+ Auftrag anlegen</button>
+            <a class="btn btn-secondary" href="{{ url_for('spareParts', open='dialog-part') }}">+ Ersatzteil hinzufügen</a>
+            {% if currentUser.canManageUsers %}
+                <a class="btn btn-secondary" href="{{ url_for('users', open='create-user') }}">+ Benutzer anlegen</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% include "_new_order_dialog.html" %}
+{% endblock %}

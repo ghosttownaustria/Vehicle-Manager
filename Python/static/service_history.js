@@ -21,7 +21,7 @@
     const detailContent = dialog.querySelector("[data-history-dialog-content]");
     const categories = JSON.parse(section.querySelector("[data-history-categories]").textContent);
     const categoryColors = {
-        service: "#155eef", repair: "#d95619", tires: "#8752cc",
+        service: "#f52d14", repair: "#e08a00", tires: "#8752cc",
         inspection: "#16845b", purchase: "#fcba03", other: "#667085",
     };
     const number = new Intl.NumberFormat("de-DE");
@@ -87,6 +87,12 @@
         for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
         if (text !== undefined) node.textContent = text;
         return node;
+    }
+
+    function iconSvg(path) {
+        const svg = svgElement("svg", {viewBox: "0 0 24 24", class: "icon", "aria-hidden": "true"});
+        svg.append(svgElement("path", {d: path}));
+        return svg;
     }
 
     function selectedCategories(items) {
@@ -281,7 +287,8 @@
             if (!group.items.length) continue;
             const types = selectedCategories(group.items);
             const colors = types.map(item => categoryColors[item.value] || categoryColors.other);
-            const symbol = group.items.length > 1 ? String(group.items.length) : types[0]?.symbol || "•";
+            const count = group.items.length > 1 ? String(group.items.length) : "";
+            const iconPath = (types[0] || categories.find(item => item.value === "other"))?.symbol;
             if (printView) {
                 // Print layout can resize the SVG after beforeprint. Keep markers
                 // in its coordinate system so they scale together with the curve.
@@ -299,10 +306,15 @@
                     "stroke-dasharray": `${circumference / ringColors.length} ${circumference - circumference / ringColors.length}`,
                     transform: `rotate(${-90 + index * 360 / ringColors.length})`,
                 })));
-                marker.append(svgElement("text", {
+                if (count) marker.append(svgElement("text", {
                     x: 0, y: 0, "text-anchor": "middle", "dominant-baseline": "central",
                     fill: "#344054", "font-size": 11, "font-weight": 800,
-                }, symbol));
+                }, count));
+                else marker.append(svgElement("path", {
+                    d: iconPath, fill: "none", stroke: "#344054", "stroke-width": 2.4,
+                    "stroke-linecap": "round", "stroke-linejoin": "round",
+                    transform: "translate(-7 -7) scale(.58)",
+                }));
                 svg.append(marker);
                 continue;
             }
@@ -318,7 +330,9 @@
             const dot = element("span", "history-chart-point-dot");
             dot.style.setProperty("--point-fill", `conic-gradient(${segments.join(",")})`);
             dot.setAttribute("aria-hidden", "true");
-            dot.append(element("span", "history-chart-point-symbol", symbol));
+            const symbolNode = element("span", "history-chart-point-symbol", count);
+            if (!count) symbolNode.append(iconSvg(iconPath));
+            dot.append(symbolNode);
             button.append(dot);
             button.addEventListener("pointerenter", () => showTooltip(button, group.items));
             button.addEventListener("pointerleave", hideTooltip);
@@ -366,7 +380,6 @@
     }
     chart.hidden = false;
     draw();
-    fallback.hidden = !printView;
     function openAnchor() {
         if (printView || dialog.open) return;
         const item = entries.find(entry => `#history-entry-${entry.id}` === window.location.hash);

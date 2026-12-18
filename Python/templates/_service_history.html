@@ -8,7 +8,7 @@
         <div class="actions">
             <a class="btn btn-secondary" href="{{ url_for('printServiceHistory', vehicleId=vehicle.id) }}">Servicehistorie drucken</a>
         {% if currentUser.canModifyVehicles %}
-            <a class="btn btn-primary" href="{{ url_for('addServiceHistory', vehicleId=vehicle.id) }}">Neuer Historieneintrag</a>
+            <a class="btn btn-secondary" href="{{ url_for('addServiceHistory', vehicleId=vehicle.id) }}">Neuer Historieneintrag</a>
         {% endif %}
         </div>
         {% endif %}
@@ -53,6 +53,7 @@
     {% endif %}
 
     {% if historyCurvePoints %}
+        <div class="history-layout">
         <div class="history-chart" data-history-chart hidden>
             <div class="history-chart-heading">
                 <h3>Kilometerverlauf</h3>
@@ -75,7 +76,7 @@
             <div class="history-chart-footer">
                 <div class="history-chart-legend" aria-label="Kategorien der Historieneinträge">
                     {% for category in serviceCategories %}
-                        <span class="history-chart-legend-item"><span class="history-chart-legend-symbol history-category-{{ category.value }}" aria-hidden="true">{{ category.symbol }}</span>{{ category.label }}</span>
+                        <span class="history-chart-legend-item"><span class="history-chart-legend-symbol history-category-{{ category.value }}" aria-hidden="true">{{ category.symbol|categoryIcon }}</span>{{ category.label }}</span>
                     {% endfor %}
                     {% if historyProjection %}
                         <span class="history-chart-legend-item"><span class="history-chart-projection-key" aria-hidden="true"></span>Schätzung bis heute</span>
@@ -87,6 +88,7 @@
         <script type="application/json" data-history-categories>{{ serviceCategories|tojson }}</script>
         <script type="application/json" data-history-curve>{{ historyCurvePoints|tojson }}</script>
         <script type="application/json" data-history-projection>{{ historyProjection|tojson }}</script>
+        <div class="history-entries-col">
         {% if not historyTotal %}
             <p class="empty history-no-results">Noch keine Servicehistorie vorhanden. Die Kilometerkurve zeigt die erfassten Tankstände.</p>
         {% elif not historyEntries %}
@@ -122,7 +124,7 @@
                         <div class="history-tags" aria-label="Kategorien">
                             {% for category in serviceCategories %}
                                 {% if category.value in entry.categories %}
-                                    <span class="badge history-category-{{ category.value }}"><span aria-hidden="true">{{ category.symbol }}</span> {{ category.label }}</span>
+                                    <span class="badge history-category-{{ category.value }}"><span aria-hidden="true">{{ category.symbol|categoryIcon }}</span> {{ category.label }}</span>
                                 {% endif %}
                             {% endfor %}
                         </div>
@@ -163,6 +165,8 @@
                     </article>
                 </details>
             {% endfor %}
+        </div>
+        </div>
         </div>
         <dialog class="history-dialog" id="history-entry-dialog" aria-label="Historieneintrag">
             <div class="history-dialog-toolbar">

@@ -1,0 +1,44 @@
+{% from "_vehicle_name.html" import vehicleName %}
+{% macro invoiceTable(invoices, back, showOrder=true, emptyText='Noch keine Rechnungen erstellt.') %}
+{% if invoices %}
+<table>
+    <thead><tr><th>Rechnung</th>{% if showOrder %}<th>Auftrag</th><th>Fahrzeug</th>{% endif %}<th>Erstellt</th><th class="number">Betrag</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for invoice in invoices %}
+        <tr id="invoice-{{ invoice.id }}">
+            <td><a class="list-title" href="{{ url_for('invoicePdf', invoiceId=invoice.id) }}" target="_blank">Nr. {{ invoice.id }} (PDF)</a></td>
+            {% if showOrder %}
+            <td><a href="{{ url_for('order', orderId=invoice.order_id) }}">{{ invoice.order.title }}</a></td>
+            <td>{{ vehicleName(invoice.order.vehicle) }}</td>
+            {% endif %}
+            <td>{{ invoice.createdAt|dateTime }}</td>
+            <td class="number">{{ invoice.amount|currency }} €</td>
+            <td><span class="badge {{ 'badge-closed' if invoice.isPaid else 'badge-open' }}">{{ 'Bezahlt' if invoice.isPaid else 'Offen' }}</span> {{ invoice.paidAt|dateTime if invoice.isPaid }}</td>
+            <td class="number">
+                {% if invoice.isPaid %}
+                {% set locked = 'disabled title="Auftrag ist geschlossen"'|safe if invoice.order.isClosed %}
+                <form method="post" action="{{ url_for('setInvoicePaid', invoiceId=invoice.id, back=back) }}" style="display: inline">
+                    <button type="submit" class="btn btn-secondary btn-sm" {{ locked }}>Öffnen</button>
+                </form>
+                <form method="post" action="{{ url_for('cancelInvoice', invoiceId=invoice.id, back=back) }}" style="display: inline" onsubmit="return confirm('Rechnung Nr. {{ invoice.id }} stornieren? Sie wird samt gebuchter Einnahme endgültig gelöscht.')">
+                    <button type="submit" class="btn btn-secondary btn-sm" {{ locked }}>Stornieren</button>
+                </form>
+                {% else %}
+                <button type="button" class="btn btn-secondary btn-sm" data-modal-open="pay-invoice-{{ invoice.id }}">Bezahlt</button>
+                <dialog class="modal" id="pay-invoice-{{ invoice.id }}" aria-label="Rechnung bezahlt" style="text-align: left">
+                    <form method="post" action="{{ url_for('setInvoicePaid', invoiceId=invoice.id, back=back) }}">
+                        <div class="modal-head"><h2>Rechnung Nr. {{ invoice.id }} bezahlt</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
+                        <div class="modal-body">
+                            <div class="field"><label for="paid-at-{{ invoice.id }}">Bezahlt am</label><input id="paid-at-{{ invoice.id }}" type="datetime-local" name="paidAt"><div class="hint">Leer lassen, um den aktuellen Zeitpunkt zu verwenden.</div></div>
+                        </div>
+                        <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-secondary" type="submit" name="isPaid" value="on">Als bezahlt speichern</button></div>
+                    </form>
+                </dialog>
+                {% endif %}
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}<div class="empty">{{ emptyText }}</div>{% endif %}
+{% endmacro %}

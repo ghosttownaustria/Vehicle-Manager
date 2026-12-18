@@ -8,7 +8,7 @@ from pathlib import Path
 os.environ["VEHICLE_MANAGER_DATABASE_URI"] = "sqlite:///:memory:"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import Cost, Order, User, Vehicle, WorkTime, app, db, directOrderTotals
+from app import Cost, Income, Invoice, Order, User, Vehicle, WorkTime, app, db, directOrderTotals
 
 
 class InvoiceTests(unittest.TestCase):
@@ -38,6 +38,14 @@ class InvoiceTests(unittest.TestCase):
         db.session.remove()
         db.drop_all()
         self.context.pop()
+
+    def test_description_only_edit_keeps_title_and_date(self):
+        before = (self.order.title, self.order.date)
+        self.client.post(f"/order/{self.order.id}/edit", data={"description": "a\nb"})
+        self.assertEqual(self.order.description, "a\nb")
+        self.assertEqual((self.order.title, self.order.date), before)
+        html = self.client.get(f"/order/{self.order.id}").get_data(as_text=True)
+        self.assertIn('id="dialog-description"', html)
 
     def test_purchase_total_uses_quantity(self):
         self.assertEqual(directOrderTotals(self.order)[0], 30)
@@ -83,8 +91,9 @@ class InvoiceTests(unittest.TestCase):
         )
         db.session.commit()
         html = self.client.get(f"/order/{self.order.id}").get_data(as_text=True)
-        self.assertIn("Arbeitszeit (tatsächlich)", html)
-        self.assertIn("Arbeitszeit (verrechnet)", html)
+        # Kennzahlenleiste: tatsächliche Stunden mit verrechneten daneben.
+        self.assertIn('<div class="stat-label">Arbeitszeit</div>', html)
+        self.assertIn("· 1,50 h verrechnet", html)
         self.assertIn("3,50 h tatsächlich · 1,50 h verrechnet", html)
 
     def test_new_work_time_is_billable_by_default(self):
@@ -110,6 +119,21 @@ class InvoiceTests(unittest.TestCase):
         self.assertEqual(cost.price, 43.27)
         self.assertEqual(cost.discountTotal, 4.33)
 
+    def test_manual_price_fields_survive_save_and_give_exact_price(self):
+        manual = '{"vkGross":"10","price":"100"}'
+        self.client.post(
+            f"/order/{self.order.id}",
+            data={
+                "cost_submit": "1", "description": "Filter", "quantity": "10",
+                "amount": "0", "saleAmount": "10", "discount": str(8.33 - 100 / 12),
+                "manualFields": manual,
+            },
+        )
+        cost = Cost.query.filter_by(description="Filter").one()
+        self.assertEqual((cost.manualFields, cost.price), (manual, 100))
+        html = self.client.get(f"/edit_cost/{cost.id}").get_data(as_text=True)
+        self.assertIn("&#34;price&#34;:&#34;100&#34;", html)
+
     def test_invoice_rows_show_list_price_and_discount_line(self):
         from pdfReports import invoiceRows
 
@@ -127,15 +151,14 @@ class InvoiceTests(unittest.TestCase):
             f"/order/{self.order.id}/invoice",
             data={"cost_id": [str(self.order.costs[0].id)]},
         )
-        self.assertTrue(response.data.startswith(b"%PDF"))
+        self.assertTrue(self.savedPdf(response).startswith(b"%PDF"))
 
     def test_invoice_pdf_is_generated(self):
         response = self.client.post(
             f"/order/{self.order.id}/invoice",
             data={"cost_id": [str(self.order.costs[0].id)], "workerName": ["Max", "Eva"], "workerHours": ["1", "0.5"], "workerTotal": ["60", "30"]},
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.data.startswith(b"%PDF"))
+        self.assertTrue(self.savedPdf(response).startswith(b"%PDF"))
 
     def test_discounts_and_cent_rounding(self):
         from pdfReports import calculateInvoiceDiscounts
@@ -164,7 +187,107 @@ class InvoiceTests(unittest.TestCase):
                 "discountType": ["percent", "amount"], "discountScope": ["parts", "all"], "discountValue": ["5", "1,11"],
             },
         )
-        self.assertTrue(response.data.startswith(b"%PDF"))
+        self.assertTrue(self.savedPdf(response).startswith(b"%PDF"))
+
+    def createInvoice(self):
+        self.client.post(f"/order/{self.order.id}/invoice", data={
+            "cost_id": [str(item.id) for item in self.order.costs],
+            "time_id": [str(item.id) for item in self.order.times],
+            "workerName": ["Max"], "workerHours": ["1.5"], "workerTotal": ["90"],
+        })
+        return Invoice.query.order_by(Invoice.id.desc()).first()
+
+    def test_paid_invoice_books_income_and_hides_paid_items(self):
+        invoice = self.createInvoice()
+        self.assertEqual(invoice.amount, 135)
+        self.assertFalse(self.order.costs[0].isPaid)
+        self.client.post(f"/invoice/{invoice.id}/paid", data={"isPaid": "on"})
+        income = Income.query.one()
+        self.assertEqual((income.amount, income.paidInvoice), (135, invoice))
+        self.assertTrue(self.order.costs[0].isPaid and self.order.times[0].isPaid)
+
+        self.client.post(f"/delete_income/{income.id}")
+        self.assertEqual(Income.query.count(), 1)
+
+        html = self.client.get(f"/order/{self.order.id}/invoice").get_data(as_text=True)
+        for name in ("cost_id", "time_id", "income_id"):
+            self.assertNotIn(f'name="{name}"', html)
+        self.order.vehicle.assignedUsers = [User.query.one()]
+        db.session.commit()
+        for url in ("/invoices?status=paid", f"/order/{self.order.id}", "/users/1"):
+            self.assertIn(f"/invoice/{invoice.id}/pdf", self.client.get(url).get_data(as_text=True))
+
+        self.client.post(f"/invoice/{invoice.id}/paid")
+        self.assertEqual(Income.query.count(), 0)
+        self.assertFalse(self.order.costs[0].isPaid)
+
+    def test_same_items_cannot_be_paid_twice(self):
+        first, second = self.createInvoice(), self.createInvoice()
+        for invoice in (first, second):
+            self.client.post(f"/invoice/{invoice.id}/paid", data={"isPaid": "on"})
+        self.assertEqual(Income.query.count(), 1)
+        self.assertFalse(second.isPaid)
+
+    def test_payment_date_tabs_and_cancel(self):
+        invoice = self.createInvoice()
+        url = f"/invoice/{invoice.id}/pdf"
+        self.assertIn(url, self.client.get("/invoices").get_data(as_text=True))
+        self.client.post(f"/invoice/{invoice.id}/paid", data={"isPaid": "on", "paidAt": "2026-01-02T13:45"})
+        self.assertEqual(Income.query.one().date.isoformat(), "2026-01-02T13:45:00")
+        self.assertNotIn(url, self.client.get("/invoices").get_data(as_text=True))
+        self.assertIn(url, self.client.get("/invoices?status=paid").get_data(as_text=True))
+        self.client.post(f"/invoice/{invoice.id}/cancel")
+        self.assertEqual((Invoice.query.count(), Income.query.count()), (0, 0))
+        self.assertFalse(self.order.costs[0].isPaid)
+
+    def test_closed_order_locks_invoices(self):
+        invoice = self.createInvoice()
+        self.assertIn("noch offen", self.client.get(f"/order/{self.order.id}").get_data(as_text=True))
+        self.client.post(f"/invoice/{invoice.id}/paid", data={"isPaid": "on"})
+        self.order.isClosed = True
+        db.session.commit()
+        self.client.post(f"/invoice/{invoice.id}/paid")
+        self.client.post(f"/invoice/{invoice.id}/cancel")
+        self.assertTrue(invoice.isPaid)
+        self.assertEqual((Invoice.query.count(), Income.query.count()), (1, 1))
+        self.assertIn('disabled title="Auftrag ist geschlossen"', self.client.get("/invoices?status=paid").get_data(as_text=True))
+
+    def test_close_dialog_requires_confirmation_per_warning(self):
+        checkbox = '<input type="checkbox" required>'
+        url = f"/order/{self.order.id}"
+        self.assertIn("im Minus", self.client.get(url).get_data(as_text=True))
+        self.createInvoice()
+        self.assertEqual(self.client.get(url).get_data(as_text=True).count(checkbox), 2)
+
+    def test_open_invoices_of_closed_orders_are_archived(self):
+        url = f"/invoice/{self.createInvoice().id}/pdf"
+        self.order.isClosed = True
+        db.session.commit()
+        self.assertNotIn(url, self.client.get("/invoices").get_data(as_text=True))
+        self.assertIn(url, self.client.get("/invoices?status=archive").get_data(as_text=True))
+
+    def test_invoices_survive_backup_and_vehicle_delete(self):
+        import tempfile
+        from databaseManager import exportJson, importJson
+
+        invoice = self.createInvoice()
+        self.client.post(f"/invoice/{invoice.id}/paid", data={"isPaid": "on"})
+        pdf = invoice.pdf
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "export.json"
+            exportJson(path)
+            self.assertTrue(importJson(path, replaceExisting=True))
+        restored = Invoice.query.one()
+        self.assertEqual((restored.pdf, restored.income.amount), (pdf, 135))
+        self.assertTrue(restored.order.costs[0].isPaid)
+
+        self.client.post(f"/delete_vehicle/{restored.order.vehicle_id}")
+        self.assertEqual((Invoice.query.count(), Income.query.count()), (0, 0))
+
+    def savedPdf(self, response):
+        self.assertEqual(response.status_code, 302)
+        invoice = Invoice.query.one()
+        return self.client.get(f"/invoice/{invoice.id}/pdf").data
 
 
 if __name__ == "__main__":

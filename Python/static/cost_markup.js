@@ -1,305 +1,170 @@
-// Price calculator for positions.
-//
-// Every price field is either "manual" (typed by the user) or "auto" (derived from the others).
-// Manual fields are never changed by the calculator. If manual fields contradict each other,
-// the conflict is shown and nothing is changed until one of the involved fields is cleared.
-// Clearing a field turns it back into an auto field.
-(() => {
-    const FIELD_LABELS = {
-        quantity: "Menge",
-        ekNet: "EK ohne MwSt",
-        ekGross: "EK mit MwSt",
-        markupEur: "Aufschlag (€)",
-        markupPct: "Aufschlag (%)",
-        vkNet: "VK ohne MwSt",
-        vkGross: "VK mit MwSt",
-        discountEur: "Rabatt (€)",
-        discountPct: "Rabatt (%)",
-        price: "Preis mit MwSt",
+// Price fields of a position have two states:
+//   manual   - typed by the user, never changed by the calculation
+//   computed - derived from the manual ones, follows every change
+// Emptying a field makes it computed again. Contradicting manual values stop the calculation.
+document.addEventListener("DOMContentLoaded", () => {
+    const LABELS = {
+        ekNet: "EK ohne MwSt", ekGross: "EK mit MwSt",
+        markupEur: "Aufschlag €", markupPct: "Aufschlag %",
+        vkNet: "VK ohne MwSt", vkGross: "VK mit MwSt",
+        discountEur: "Rabatt €", discountPct: "Rabatt %", price: "Preis",
     };
-    const FIELD_KEYS = Object.keys(FIELD_LABELS);
-    // Auto fields that cannot be derived from manual ones keep their last value, in this order.
-    // The last entry is the first one to give way to manual input.
-    const STICKY_ORDER = ["ekNet", "discountEur", "vkNet"];
-
     const round2 = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+    const differs = (a, b) => Math.abs(a - b) > 0.015;
 
-    // Each equation links some fields. `solve` computes one field from the others (null if impossible),
-    // `residual` and `tolerance` decide whether fully known fields are consistent (rounding to cents allowed).
-    const buildEquations = (vat) => [
-        {
-            vars: ["ekGross", "ekNet"],
-            solve: {
-                ekGross: (v) => round2(v.ekNet * vat),
-                ekNet: (v) => round2(v.ekGross / vat),
-            },
-            residual: (v) => v.ekGross - v.ekNet * vat,
-            tolerance: () => 0.012,
-        },
-        {
-            vars: ["vkGross", "vkNet"],
-            solve: {
-                vkGross: (v) => round2(v.vkNet * vat),
-                vkNet: (v) => round2(v.vkGross / vat),
-            },
-            residual: (v) => v.vkGross - v.vkNet * vat,
-            tolerance: () => 0.012,
-        },
-        {
-            vars: ["markupEur", "vkNet", "ekNet"],
-            solve: {
-                markupEur: (v) => round2(v.vkNet - v.ekNet),
-                vkNet: (v) => round2(v.ekNet + v.markupEur),
-                ekNet: (v) => round2(v.vkNet - v.markupEur),
-            },
-            residual: (v) => v.markupEur - (v.vkNet - v.ekNet),
-            tolerance: () => 0.015,
-        },
-        {
-            vars: ["markupEur", "ekNet", "markupPct"],
-            solve: {
-                markupEur: (v) => round2(v.ekNet * v.markupPct / 100),
-                markupPct: (v) => (v.ekNet === 0 ? null : v.markupEur / v.ekNet * 100),
-                ekNet: (v) => (v.markupPct === 0 ? null : round2(v.markupEur * 100 / v.markupPct)),
-            },
-            residual: (v) => v.markupEur - v.ekNet * v.markupPct / 100,
-            tolerance: (v) => 0.012 + Math.abs(v.ekNet) * 0.00005,
-        },
-        {
-            vars: ["vkNet", "ekNet", "markupPct"],
-            solve: {
-                vkNet: (v) => round2(v.ekNet * (1 + v.markupPct / 100)),
-                ekNet: (v) => (1 + v.markupPct / 100 === 0 ? null : round2(v.vkNet / (1 + v.markupPct / 100))),
-                markupPct: (v) => (v.ekNet === 0 ? null : (v.vkNet / v.ekNet - 1) * 100),
-            },
-            residual: (v) => v.vkNet - v.ekNet * (1 + v.markupPct / 100),
-            tolerance: (v) => 0.015 + Math.abs(v.ekNet) * 0.00005,
-        },
-        {
-            vars: ["discountEur", "vkNet", "discountPct"],
-            solve: {
-                discountEur: (v) => round2(v.vkNet * v.discountPct / 100),
-                discountPct: (v) => (v.vkNet === 0 ? null : v.discountEur / v.vkNet * 100),
-                vkNet: (v) => (v.discountPct === 0 ? null : round2(v.discountEur * 100 / v.discountPct)),
-            },
-            residual: (v) => v.discountEur - v.vkNet * v.discountPct / 100,
-            tolerance: (v) => 0.012 + Math.abs(v.vkNet) * 0.00005,
-        },
-        {
-            vars: ["price", "quantity", "vkNet", "discountEur"],
-            solve: {
-                price: (v) => round2(v.quantity * (v.vkNet - v.discountEur) * vat),
-                vkNet: (v) => (v.quantity === 0 ? null : round2(v.price / (v.quantity * vat) + v.discountEur)),
-                discountEur: (v) => (v.quantity === 0 ? null : round2(v.vkNet - v.price / (v.quantity * vat))),
-            },
-            residual: (v) => v.price - v.quantity * (v.vkNet - v.discountEur) * vat,
-            tolerance: (v) => 0.012 + 0.015 * Math.abs(v.quantity),
-        },
-        {
-            vars: ["price", "quantity", "vkNet", "discountPct"],
-            solve: {
-                price: (v) => round2(v.quantity * v.vkNet * (1 - v.discountPct / 100) * vat),
-                vkNet: (v) => {
-                    const factor = v.quantity * (1 - v.discountPct / 100) * vat;
-                    return factor === 0 ? null : round2(v.price / factor);
-                },
-                discountPct: (v) => {
-                    const factor = v.quantity * v.vkNet * vat;
-                    return factor === 0 ? null : (1 - v.price / factor) * 100;
-                },
-            },
-            residual: (v) => v.price - v.quantity * v.vkNet * (1 - v.discountPct / 100) * vat,
-            tolerance: (v) => 0.012 + 0.015 * Math.abs(v.quantity) + Math.abs(v.quantity * v.vkNet) * 0.00005,
-        },
-    ];
-
-    // Computes all field values from the manual ones.
-    // `manual` maps field name to number; `soft` holds the last values of auto fields.
-    // Returns {values, conflicts}; each conflict lists the manual fields that contradict each other.
-    const solveFields = (vat, manual, soft) => {
-        const equations = buildEquations(vat);
-        const known = new Map();
-        Object.entries(manual).forEach(([key, value]) => {
-            known.set(key, {value, support: new Set([key])});
-        });
-        // The quantity is never derived; without manual input it keeps its last value.
-        if (!known.has("quantity")) {
-            known.set("quantity", {value: soft.quantity ?? 1, support: new Set()});
-        }
-
-        const currentValues = () => {
-            const values = {};
-            known.forEach((entry, key) => { values[key] = entry.value; });
-            return values;
+    // Returns all values (including the unrounded net unit price), or null on a contradiction.
+    function solve(manual, quantity, vatFactor) {
+        const values = {...manual};
+        const known = (name) => name in values;
+        let ok = true;
+        const set = (name, value, exact) => {
+            values[name] = exact || name.endsWith("Pct") ? value : round2(value);
         };
-        const propagate = () => {
-            let hasChanged = true;
-            while (hasChanged) {
-                hasChanged = false;
-                equations.forEach((equation) => {
-                    const unknown = equation.vars.filter((key) => !known.has(key));
-                    if (unknown.length !== 1) return;
-                    const solver = equation.solve[unknown[0]];
-                    if (!solver) return;
-                    const value = solver(currentValues());
-                    if (value === null || !Number.isFinite(value)) return;
-                    const support = new Set();
-                    equation.vars
-                        .filter((key) => key !== unknown[0])
-                        .forEach((key) => known.get(key).support.forEach((item) => support.add(item)));
-                    known.set(unknown[0], {value, support});
-                    hasChanged = true;
-                });
+        // total = first + second
+        const sum = (total, first, second, exact) => () => {
+            if (known(first) && known(second)) {
+                if (!known(total)) set(total, values[first] + values[second]);
+                else if (differs(values[total], values[first] + values[second])) ok = false;
+            } else if (known(total) && known(first)) {
+                set(second, values[total] - values[first], exact);
+            } else if (known(total) && known(second)) {
+                set(first, values[total] - values[second], exact);
             }
+        };
+        // out = base * (offset + slope * percent), or base * offset without a percent field
+        const scale = (out, base, offset, percent, slope, exact) => () => {
+            const factor = !percent ? offset
+                : known(percent) ? offset + slope * values[percent] / 100 : null;
+            if (factor !== null && known(base)) {
+                if (!known(out)) set(out, values[base] * factor, exact);
+                else if (differs(values[out], values[base] * factor)) ok = false;
+            } else if (factor !== null && known(out)) {
+                if (factor !== 0) set(base, values[out] / factor, exact);
+                else if (differs(values[out], 0)) ok = false;
+            } else if (percent && known(out) && known(base)) {
+                if (values[base] !== 0) set(percent, (values[out] / values[base] - offset) / slope * 100);
+                else if (differs(values[out], 0)) ok = false;
+            }
+        };
+        const relations = [
+            scale("ekGross", "ekNet", vatFactor),
+            scale("vkGross", "vkNet", vatFactor),
+            scale("price", "netUnit", quantity * vatFactor, null, 0, true),
+            sum("vkNet", "ekNet", "markupEur"),
+            scale("markupEur", "ekNet", 0, "markupPct", 1),
+            scale("vkNet", "ekNet", 1, "markupPct", 1),
+            scale("discountEur", "vkNet", 0, "discountPct", 1),
+            sum("vkNet", "discountEur", "netUnit", true),
+            scale("netUnit", "vkNet", 1, "discountPct", -1, true),
+        ];
+        const propagate = () => {
+            let before;
+            do {
+                before = Object.keys(values).length;
+                relations.forEach((relation) => relation());
+            } while (Object.keys(values).length > before);
         };
 
         propagate();
-
-        const conflicts = [];
-        const seenConflicts = new Set();
-        equations.forEach((equation) => {
-            if (!equation.vars.every((key) => known.has(key))) return;
-            const values = currentValues();
-            if (Math.abs(equation.residual(values)) <= equation.tolerance(values)) return;
-            const fields = new Set();
-            equation.vars.forEach((key) => known.get(key).support.forEach((item) => fields.add(item)));
-            const id = [...fields].sort().join(",");
-            if (fields.size && !seenConflicts.has(id)) {
-                seenConflicts.add(id);
-                conflicts.push({fields: [...fields]});
-            }
+        // Only contradictions between manual values count, not ones caused by the defaults below.
+        if (!ok || values.discountEur < -0.005) return null;
+        const defaults = ["discountEur", "ekNet", "markupPct", "markupEur", "vkNet", "discountPct"];
+        defaults.forEach((name) => {
+            if (known(name) || (name === "discountEur" && "discountPct" in manual)) return;
+            values[name] = 0;
+            propagate();
         });
+        if (values.discountEur < -0.005) return null;
+        Object.keys(LABELS).forEach((name) => { values[name] = values[name] || 0; });
+        values.netUnit = values.netUnit || 0;
+        return values;
+    }
 
-        // Auto fields that are still open keep their previous value and drive the rest.
-        STICKY_ORDER.forEach((key) => {
-            if (!known.has(key)) {
-                known.set(key, {value: soft[key] ?? 0, support: new Set()});
-                propagate();
-            }
+    document.querySelectorAll("[data-cost-calc]").forEach((root) => {
+        const vatFactor = 1 + parseFloat(root.dataset.vat) / 100;
+        const input = {};
+        root.querySelectorAll("[data-field]").forEach((element) => {
+            input[element.dataset.field] = element;
         });
+        const hidden = (name) => root.querySelector(`input[name="${name}"]`);
+        const error = root.querySelector("[data-cost-error]");
+        const parse = (text) => Number(text.trim().replace(",", "."));
 
-        const values = {};
-        FIELD_KEYS.forEach((key) => {
-            values[key] = known.has(key) ? known.get(key).value : (soft[key] ?? 0);
-        });
-        return {values, conflicts};
-    };
-
-    const parseManual = (text) => {
-        let data;
-        try {
-            data = JSON.parse(text || "{}");
-        } catch (error) {
-            return {};
-        }
-        const manual = {};
-        FIELD_KEYS.forEach((key) => {
-            if (data && Number.isFinite(data[key])) manual[key] = data[key];
-        });
-        return manual;
-    };
-
-    const parseNumber = (text) => parseFloat(String(text).replace(",", "."));
-
-    const formatValue = (key, value) => (
-        key === "quantity" ? String(Math.round(value * 1000) / 1000) : value.toFixed(2)
-    );
-
-    window.costSolver = {solveFields, FIELD_KEYS};
-
-    document.addEventListener("DOMContentLoaded", () => {
-        document.querySelectorAll("[data-cost-calc]").forEach((root) => {
-            const vat = 1 + parseFloat(root.dataset.vat) / 100;
-            const input = {};
-            root.querySelectorAll("[data-field]").forEach((element) => {
-                input[element.dataset.field] = element;
+        // Positions saved before the two states existed: their stored prices count as manual.
+        const manual = root.dataset.manual ? JSON.parse(root.dataset.manual) : {};
+        const adoptStoredPrices = () => {
+            ["ekGross", "vkGross", "discountEur"].forEach((name) => {
+                if (parse(input[name].value) !== 0) manual[name] = input[name].value;
             });
-            const manualStore = root.querySelector("[name=manualFields]");
-            const conflictBox = root.querySelector("[data-conflict]");
-            const state = {manual: {}, soft: {}, conflicts: []};
+        };
+        if (!root.dataset.manual) adoptStoredPrices();
 
-            const readStored = (key) => {
-                const value = parseNumber(input[key].value);
-                return Number.isNaN(value) ? 0 : value;
-            };
-            const setSoftFromStored = (ekGross, vkGross, discountEur) => {
-                state.soft.ekNet = round2(ekGross / vat);
-                state.soft.vkNet = round2(vkGross / vat);
-                state.soft.discountEur = discountEur;
-            };
-
-            const showConflicts = () => {
-                const conflictFields = new Set();
-                state.conflicts.forEach((conflict) => conflict.fields.forEach((key) => conflictFields.add(key)));
-                Object.entries(input).forEach(([key, element]) => {
-                    element.classList.toggle("is-conflict", conflictFields.has(key));
-                });
-                if (!conflictBox) return;
-                conflictBox.hidden = state.conflicts.length === 0;
-                conflictBox.textContent = state.conflicts.map((conflict) => (
-                    "Widerspruch: " + conflict.fields.map((key) => FIELD_LABELS[key]).join(", ")
-                    + " passen nicht zusammen."
-                )).join(" ") + (state.conflicts.length
-                    ? " Die Werte bleiben unverändert. Lösche eines dieser Felder, damit es sich wieder automatisch berechnet."
-                    : "");
-            };
-
-            // Recomputes all fields; the field being typed in keeps its text.
-            const recalculate = (editedKey) => {
-                const result = solveFields(vat, state.manual, state.soft);
-                state.soft = result.values;
-                state.conflicts = result.conflicts;
-                Object.entries(input).forEach(([key, element]) => {
-                    if (key !== editedKey) element.value = formatValue(key, result.values[key]);
-                    element.classList.toggle("is-auto", !(key in state.manual));
-                });
-                if (manualStore) manualStore.value = JSON.stringify(state.manual);
-                showConflicts();
-            };
-
-            Object.entries(input).forEach(([key, element]) => {
-                if (element.type === "hidden") return;
-                element.addEventListener("focus", () => element.select());
-                element.addEventListener("input", () => {
-                    if (element.value.trim() === "") {
-                        delete state.manual[key];
-                    } else {
-                        const value = parseNumber(element.value);
-                        if (Number.isNaN(value)) return;
-                        state.manual[key] = value;
-                    }
-                    recalculate(key);
-                });
-                element.addEventListener("blur", () => recalculate(null));
+        const calculate = () => {
+            const quantity = input.quantity.value.trim() ? parse(input.quantity.value) : 1;
+            const numbers = {};
+            Object.entries(manual).forEach(([name, text]) => { numbers[name] = parse(text); });
+            Object.keys(LABELS).forEach((name) => {
+                input[name].setCustomValidity("");
+                input[name].classList.toggle("is-manual", name in manual);
+                if (name in manual && document.activeElement !== input[name]) input[name].value = manual[name];
             });
+            hidden("manualFields").value = JSON.stringify(manual);
 
-            // Loads stored values and manual flags, e.g. when a standard position is chosen.
-            root.addEventListener("cost-calc:load", (event) => {
-                const {ekGross, vkGross, discountEur, manual} = event.detail;
-                const quantity = state.manual.quantity;
-                state.manual = parseManual(manual);
-                delete state.manual.quantity;
-                if (quantity !== undefined) state.manual.quantity = quantity;
-                setSoftFromStored(parseNumber(ekGross) || 0, parseNumber(vkGross) || 0, parseNumber(discountEur) || 0);
-                recalculate(null);
-            });
-
-            const form = root.closest("form");
-            if (form) {
-                form.addEventListener("submit", (event) => {
-                    recalculate(null);
-                    if (state.conflicts.length) {
-                        event.preventDefault();
-                        if (conflictBox) conflictBox.scrollIntoView({block: "center"});
-                    }
-                });
+            const invalid = Object.keys(numbers).filter((name) => !Number.isFinite(numbers[name]));
+            if (!Number.isFinite(quantity)) invalid.push("quantity");
+            const values = invalid.length ? null : solve(numbers, quantity, vatFactor);
+            error.hidden = values !== null;
+            if (values === null) {
+                let culprits = invalid;
+                if (!culprits.length) {
+                    culprits = Object.keys(numbers).filter((name) => {
+                        const others = {...numbers};
+                        delete others[name];
+                        return solve(others, quantity, vatFactor) !== null;
+                    });
+                    if (!culprits.length) culprits = Object.keys(numbers);
+                }
+                const names = culprits.map((name) => LABELS[name] || "Menge").join(", ");
+                error.textContent = invalid.length
+                    ? `Ungültige Zahl: ${names}`
+                    : `Widerspruch zwischen manuellen Werten. Bitte eines dieser Felder leeren oder ändern: ${names}`;
+                input[culprits[0]].setCustomValidity(error.textContent);
+                return;
             }
+            Object.keys(LABELS).forEach((name) => {
+                if (!(name in manual) && document.activeElement !== input[name]) {
+                    // Cent rounding can leave a discount a hair below zero; never show "-0.00".
+                    const tiny = name.startsWith("discount") && values.discountEur < 0;
+                    input[name].value = (tiny ? 0 : values[name] || 0).toFixed(2);
+                }
+            });
+            // Unrounded, so that the server arrives at exactly the price shown here.
+            hidden("discount").value = values.vkNet - values.netUnit;
+        };
 
-            // Initial state: stored gross values plus the saved manual flags.
-            state.manual = parseManual(manualStore ? manualStore.value : "");
-            state.soft.quantity = input.quantity ? readStored("quantity") || 1 : 1;
-            setSoftFromStored(readStored("ekGross"), readStored("vkGross"), readStored("discountEur"));
-            recalculate(null);
+        Object.entries(input).forEach(([name, element]) => {
+            // Select the whole value on focus so typing replaces it instead of appending.
+            element.addEventListener("focus", () => element.select());
+            element.addEventListener("blur", calculate);
+            element.addEventListener("input", () => {
+                if (name !== "quantity") {
+                    if (element.value.trim()) manual[name] = element.value;
+                    else delete manual[name];
+                }
+                calculate();
+            });
         });
+        // Loads stored prices and manual flags, e.g. when a standard position is chosen.
+        root.addEventListener("cost-calc:load", (event) => {
+            const {ekGross, vkGross, discountEur, manual: manualJson} = event.detail;
+            Object.keys(manual).forEach((name) => delete manual[name]);
+            Object.assign(manual, manualJson ? JSON.parse(manualJson) : {});
+            input.ekGross.value = ekGross;
+            input.vkGross.value = vkGross;
+            input.discountEur.value = discountEur;
+            if (!Object.keys(manual).length) adoptStoredPrices();
+            calculate();
+        });
+        calculate();
     });
-})();
+});

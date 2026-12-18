@@ -1,4 +1,5 @@
 import calendar
+import io
 import json
 import math
 import os
@@ -10,6 +11,7 @@ from functools import wraps
 from flask import (
     Flask,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -18,9 +20,11 @@ from flask import (
     url_for,
 )
 from flask_sqlalchemy import SQLAlchemy
+from markupsafe import Markup
 from brandLogos import brandLogoUrl
 from historyProjection import projectMileage
-from inspectionSchedule import buildInspectionStatus
+from vinDecoder import DETAIL_LABELS, decodeVin, parseStoredDetails
+from inspectionSchedule import buildInspectionStatus, joinRegistration, splitRegistration
 from fuelStatistics import buildFuelStatistics
 from pdfReports import (
     buildInvoicePdf,
@@ -96,12 +100,13 @@ VAT_RATE_PERCENT = 20
 
 
 SERVICE_CATEGORIES = [
-    {"value": "service", "label": "Service", "symbol": "⚙"},
-    {"value": "repair", "label": "Reparatur", "symbol": "🔧"},
-    {"value": "tires", "label": "Reifenwechsel", "symbol": "◉"},
-    {"value": "inspection", "label": "§57a / Pickerl", "symbol": "§"},
-    {"value": "purchase", "label": "Fahrzeugkauf", "symbol": "🔑"},
-    {"value": "other", "label": "Sonstiges", "symbol": "•"},
+    # "symbol" is the path data of a 24x24 stroke icon
+    {"value": "service", "label": "Service", "symbol": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"},
+    {"value": "repair", "label": "Reparatur", "symbol": "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"},
+    {"value": "tires", "label": "Reifenwechsel", "symbol": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"},
+    {"value": "inspection", "label": "§57a / Pickerl", "symbol": "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4"},
+    {"value": "purchase", "label": "Fahrzeugkauf", "symbol": "M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01"},
+    {"value": "other", "label": "Sonstiges", "symbol": "M5 12h.01M12 12h.01M19 12h.01"},
 ]
 STANDARD_WORK_OPTIONS = [
     # Motor / Service
@@ -220,6 +225,8 @@ class User(db.Model):
     isAdmin = db.Column(db.Boolean, nullable=False, default=False)
     role = db.Column(db.String(20), nullable=False, default=ROLE_CUSTOMER)
     hourlyRate = db.Column(db.Float, nullable=False, default=0)
+    phone = db.Column(db.String(50))
+    city = db.Column(db.String(100))
 
     @property
     def displayName(self):
@@ -248,6 +255,7 @@ class Vehicle(db.Model):
     brand = db.Column(db.String(100))
     model = db.Column(db.String(100))
     vin = db.Column(db.String(50))
+    vinData = db.Column(db.Text)
 
     firstRegistration = db.Column(db.String(20))
     engineOil = db.Column(db.String(50))
@@ -294,6 +302,15 @@ class Vehicle(db.Model):
     )
 
     @property
+    def firstRegistrationParts(self):
+        return splitRegistration(self.firstRegistration)
+
+    @property
+    def vinDetails(self):
+        stored = parseStoredDetails(self.vinData)
+        return [(label, stored[key]) for key, label in DETAIL_LABELS.items() if key in stored]
+
+    @property
     def displayName(self):
         return f"{self.brand or ''} {self.model or ''}".strip()
 
@@ -328,6 +345,12 @@ class Order(db.Model):
     )
     incomes = db.relationship(
         "Income",
+        backref="order",
+        lazy=True,
+        cascade="all, delete-orphan",
+    )
+    clocks = db.relationship(
+        "TimeClock",
         backref="order",
         lazy=True,
         cascade="all, delete-orphan",
@@ -585,7 +608,10 @@ class Cost(db.Model):
     quantity = db.Column(db.Float, nullable=False, default=1)
     markup = db.Column(db.String(10), nullable=False, default="manual")
     discount = db.Column(db.Float, nullable=False, default=0)
-    manualFields = db.Column(db.Text, nullable=False, default="{}")
+    # JSON of the manually typed price fields, see cost_markup.js.
+    manualFields = db.Column(db.Text)
+    # Set for positions taken from stock; editing or deleting them books the stock back.
+    sparePartId = db.Column(db.Integer)
     person = db.Column(db.String(100))
     date = db.Column(db.DateTime)
     order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False)
@@ -611,6 +637,23 @@ class Cost(db.Model):
     def purchaseTotal(self):
         return (self.amount or 0) * (self.quantity or 0)
 
+    @property
+    def isPaid(self):
+        return any(invoice.isPaid for invoice in self.invoices)
+
+
+class SparePart(db.Model):
+    """Template for a position; the field names match Cost so form and calculation are shared."""
+    id = db.Column(db.Integer, primary_key=True)
+    description = db.Column(db.String(200), nullable=False)
+    amount = db.Column(db.Float, nullable=False, default=0)
+    saleAmount = db.Column(db.Float, nullable=False, default=0)
+    quantity = db.Column(db.Float, nullable=False, default=1)
+    markup = db.Column(db.String(10), nullable=False, default="manual")
+    discount = db.Column(db.Float, nullable=False, default=0)
+    manualFields = db.Column(db.Text)
+    stock = db.Column(db.Float, nullable=False, default=0)
+
 
 class StandardPosition(db.Model):
     """Reusable position template (e.g. a spare part) without a quantity."""
@@ -632,6 +675,21 @@ class WorkTime(db.Model):
     isBillable = db.Column(db.Boolean, nullable=False, default=True)
     order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False)
 
+    @property
+    def isPaid(self):
+        return any(invoice.isPaid for invoice in self.invoices)
+
+
+class TimeClock(db.Model):
+    """A running stopwatch of one user on one order (one per user)."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, unique=True)
+    order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False)
+    startedAt = db.Column(db.DateTime, nullable=False, default=datetime.now)
+    description = db.Column(db.String(200))
+    user = db.relationship("User")
+
 
 class Income(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -640,6 +698,52 @@ class Income(db.Model):
     person = db.Column(db.String(100))
     date = db.Column(db.DateTime)
     order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False)
+
+    @property
+    def isPaid(self):
+        """Already settled: paid an invoice or was deducted on a paid one."""
+        return self.paidInvoice is not None or any(invoice.isPaid for invoice in self.invoices)
+
+
+def invoiceLink(table, itemTable):
+    return db.Table(
+        table,
+        db.Column("invoice_id", db.Integer, db.ForeignKey("invoice.id"), primary_key=True),
+        db.Column("item_id", db.Integer, db.ForeignKey(f"{itemTable}.id"), primary_key=True),
+    )
+
+
+invoiceCost = invoiceLink("invoice_cost", "cost")
+invoiceTime = invoiceLink("invoice_time", "work_time")
+invoiceDeduction = invoiceLink("invoice_deduction", "income")
+
+
+class Invoice(db.Model):
+    """A saved invoice; the PDF is kept as printed, later edits do not change it."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False, index=True)
+    createdAt = db.Column(db.DateTime, nullable=False, default=datetime.now)
+    amount = db.Column(db.Float, nullable=False, default=0)
+    pdf = db.deferred(db.Column(db.LargeBinary, nullable=False))
+    paidAt = db.Column(db.DateTime)
+    income_id = db.Column(db.Integer, db.ForeignKey("income.id"))
+
+    order = db.relationship(
+        "Order",
+        backref=db.backref(
+            "invoices", cascade="all, delete-orphan", order_by="Invoice.id.desc()",
+        ),
+    )
+    costs = db.relationship("Cost", secondary=invoiceCost, backref="invoices")
+    times = db.relationship("WorkTime", secondary=invoiceTime, backref="invoices")
+    deductions = db.relationship("Income", secondary=invoiceDeduction, backref="invoices")
+    # The income booked when the invoice was marked as paid.
+    income = db.relationship("Income", backref=db.backref("paidInvoice", uselist=False))
+
+    @property
+    def isPaid(self):
+        return self.paidAt is not None
 
 
 def initializeDatabase():
@@ -679,6 +783,8 @@ def initializeDatabase():
             migrations.append(
                 'ALTER TABLE "vehicle" ADD COLUMN "lastOpenedAt" DATETIME'
             )
+        if "vinData" not in vehicleColumns:
+            migrations.append('ALTER TABLE "vehicle" ADD COLUMN "vinData" TEXT')
 
     if "order" in tableNames:
         orderColumns = {
@@ -710,6 +816,8 @@ def initializeDatabase():
             migrations.append(
                 'ALTER TABLE "cost" ADD COLUMN "markup" VARCHAR(10) NOT NULL DEFAULT \'manual\''
             )
+        if "manualFields" not in costColumns:
+            migrations.append('ALTER TABLE "cost" ADD COLUMN "manualFields" TEXT')
         if "quantity" not in costColumns:
             migrations.append(
                 'ALTER TABLE "cost" ADD COLUMN "quantity" FLOAT NOT NULL DEFAULT 1'
@@ -749,6 +857,11 @@ def initializeDatabase():
                 'ALTER TABLE "user" '
                 'ADD COLUMN "isAdmin" BOOLEAN NOT NULL DEFAULT 0'
             )
+        for contactColumn, size in (("phone", 50), ("city", 100)):
+            if contactColumn not in userColumns:
+                migrations.append(
+                    f'ALTER TABLE "user" ADD COLUMN "{contactColumn}" VARCHAR({size})'
+                )
         if "role" not in userColumns:
             roleColumnWasMissing = True
             migrations.append(
@@ -760,6 +873,14 @@ def initializeDatabase():
                 'ALTER TABLE "user" '
                 'ADD COLUMN "hourlyRate" FLOAT NOT NULL DEFAULT 0'
             )
+
+    if "spare_part" in tableNames:
+        if "stock" not in {column["name"] for column in inspector.get_columns("spare_part")}:
+            migrations.append('ALTER TABLE "spare_part" ADD COLUMN "stock" FLOAT NOT NULL DEFAULT 0')
+
+    if "cost" in tableNames:
+        if "sparePartId" not in {column["name"] for column in inspector.get_columns("cost")}:
+            migrations.append('ALTER TABLE "cost" ADD COLUMN "sparePartId" INTEGER')
 
     if migrations:
         with db.engine.begin() as connection:
@@ -829,26 +950,32 @@ def parseManualFields(value):
     return json.dumps({
         key: number
         for key, number in data.items()
-        if key in PRICE_FIELD_NAMES
-        and isinstance(number, (int, float))
-        and not isinstance(number, bool)
-        and math.isfinite(number)
+        if key in PRICE_FIELD_NAMES and isFiniteNumber(number)
     })
+
+
+def isFiniteNumber(value):
+    """True for finite numbers and numeric strings (the price calculator stores typed text)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return False
+    try:
+        return math.isfinite(float(str(value).replace(",", ".")))
+    except ValueError:
+        return False
 
 
 def applyCostForm(cost, form):
     """Store the gross purchase and sale prices and the per-unit discount.
 
-    All other displayed values (net prices, markup, discount percent, total)
-    are derived in the browser by cost_markup.js and not stored. Which fields
-    were typed by the user is kept in manualFields.
+    Net prices, markup, discount percent and total are derived in the browser
+    by cost_markup.js; only the manually typed ones are kept, in manualFields.
     """
     cost.amount = parseFormAmount(form.get("amount"))
     cost.quantity = parseFormQuantity(form.get("quantity"))
     cost.markup = MARKUP_MANUAL
     cost.saleAmount = parseFormAmount(form.get("saleAmount"))
     cost.discount = parseFormAmount(form.get("discount"))
-    cost.manualFields = parseManualFields(form.get("manualFields"))
+    cost.manualFields = form.get("manualFields") or None
 
 
 def parseFormInteger(value):
@@ -856,6 +983,38 @@ def parseFormInteger(value):
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def normalizePhone(value):
+    """Return a phone number as "+43 660 1234567"; empty input gives None.
+
+    Accepts +43 / 0043 / national 0 prefixes with or without spaces, dashes, slashes
+    or brackets. Raises ValueError for anything that is not a plausible number.
+    """
+    raw = (value or "").strip()
+    if not raw:
+        return None
+    if re.search(r"[^\d\s+()/.-]", raw) or raw.count("+") > raw[:1].count("+"):
+        raise ValueError(raw)
+    digits = re.sub(r"\D", "", raw)
+    if raw.startswith("+"):
+        pass
+    elif digits.startswith("00"):
+        digits = digits[2:]
+    elif digits.startswith("0"):
+        digits = "43" + digits[1:]  # national number: Austria is the default
+    else:
+        raise ValueError(raw)
+    if not 8 <= len(digits) <= 15 or digits.startswith("0"):
+        raise ValueError(raw)
+    # shortcut: Austrian numbers get area/mobile code grouping (Vienna 1 digit,
+    # else 3); other countries get a 2-digit country code and one block. Upgrade
+    # to the phonenumbers package if more countries need exact grouping.
+    if digits.startswith("43"):
+        rest = digits[2:]
+        area = 1 if rest.startswith("1") else 3
+        return f"+43 {rest[:area]} {rest[area:]}"
+    return f"+{digits[:2]} {digits[2:]}"
 
 
 def parseRole(value, fallback=ROLE_CUSTOMER):
@@ -1241,6 +1400,11 @@ def currencyFilter(value):
     return f"{(value or 0):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+@app.template_filter("categoryIcon")
+def categoryIconFilter(path):
+    return Markup(f'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="{path}"/></svg>')
+
+
 @app.template_filter("dateTime")
 def dateTimeFilter(value):
     return value.strftime("%d.%m.%Y %H:%M") if value else "–"
@@ -1263,6 +1427,19 @@ def userListFilter(users):
 def injectCurrentUser():
     return {
         "currentUser": currentUser(),
+        "myClock": (
+            TimeClock.query.filter_by(user_id=session["userId"]).first()
+            if session.get("userId") else None
+        ),
+        "orderVehicles": (
+            visibleVehicles()
+            if session.get("userId") and (currentUser() or User()).canModifyVehicles else []
+        ),
+        "clockOrders": (
+            visibleOrdersQuery(False).order_by(Order.date.desc()).all()
+            if session.get("userId") and (currentUser() or User()).canModifyVehicles else []
+        ),
+        "userLabel": "Benutzer" if (currentUser() or User()).canManageUsers else "Kunde",
         "roleOptions": ROLE_OPTIONS,
         "vatRatePercent": VAT_RATE_PERCENT,
     }
@@ -1278,7 +1455,7 @@ def login():
         if user and check_password_hash(user.passwordHash, password):
             session["userId"] = user.id
             flash("Erfolgreich angemeldet.", "success")
-            return redirect(url_for("index"))
+            return redirect(url_for("dashboard"))
 
         flash("E-Mail-Adresse oder Passwort ist falsch.", "danger")
 
@@ -1290,6 +1467,79 @@ def logout():
     session.clear()
     flash("Du wurdest abgemeldet.", "info")
     return redirect(url_for("login"))
+
+
+def stopClock(clock):
+    """Book the elapsed time as work time on the clock's order and remove the clock."""
+    hours = max(0.01, round((datetime.now() - clock.startedAt).total_seconds() / 3600, 2))
+    db.session.add(WorkTime(
+        description=clock.description or "Arbeitszeit",
+        hours=hours,
+        person=clock.user.displayName,
+        date=datetime.now(),
+        isBillable=True,
+        order=clock.order,
+    ))
+    db.session.delete(clock)
+    return hours
+
+
+def liveClocks(orderIds=None):
+    query = TimeClock.query.order_by(TimeClock.startedAt)
+    if orderIds is not None:
+        query = query.filter(TimeClock.order_id.in_(orderIds))
+    return query.all()
+
+
+@app.route("/dashboard")
+@loginRequired
+def dashboard():
+    openOrders = visibleOrdersQuery(False).order_by(Order.date.desc()).all()
+    clocksByOrder = {}
+    if currentUser().canModifyVehicles:
+        for clock in liveClocks([item.id for item in openOrders]):
+            clocksByOrder.setdefault(clock.order_id, []).append(clock)
+    openOrders.sort(key=lambda item: -len(clocksByOrder.get(item.id, [])))
+    return render_template(
+        "dashboard.html",
+        openOrders=openOrders,
+        clocksByOrder=clocksByOrder,
+        vehicleCount=len(visibleVehicles()),
+        closedOrderCount=visibleOrdersQuery(True).count(),
+        openIncome=sum(sum(i.amount or 0 for i in item.incomes) for item in openOrders),
+    )
+
+
+@app.route("/clock/start", methods=["POST"])
+@loginRequired
+def clockStart():
+    orderItem = db.session.get(Order, request.form.get("orderId", type=int) or 0)
+    if not canModifyVehicleData() or not orderItem or not canAccessOrder(orderItem) or orderItem.isClosed:
+        return accessDeniedRedirect()
+    user = currentUser()
+    running = TimeClock.query.filter_by(user_id=user.id).first()
+    if running:
+        stopClock(running)
+        db.session.flush()
+    db.session.add(TimeClock(
+        user_id=user.id,
+        order_id=orderItem.id,
+        description=request.form.get("description", "").strip()[:200],
+    ))
+    db.session.commit()
+    flash(f"Angestempelt: {orderItem.title}", "success")
+    return redirect(request.referrer or url_for("dashboard"))
+
+
+@app.route("/clock/stop", methods=["POST"])
+@loginRequired
+def clockStop():
+    clock = TimeClock.query.filter_by(user_id=currentUser().id).first()
+    if clock:
+        hours = stopClock(clock)
+        db.session.commit()
+        flash(f"Arbeitszeit erfasst: {hours:g} h", "success")
+    return redirect(request.referrer or url_for("dashboard"))
 
 
 @app.route("/")
@@ -1328,6 +1578,80 @@ def orders():
     )
 
 
+@app.route("/search")
+@loginRequired
+def search():
+    """Quick search over everything the current user may see."""
+    term = request.args.get("q", "").strip().lower()
+    if not term:
+        return jsonify([])
+
+    def matches(*values):
+        return term in " ".join(str(value) for value in values if value).lower()
+
+    categoryLabels = {item["value"]: item["label"] for item in SERVICE_CATEGORIES}
+    workLabels = dict(STANDARD_WORK_OPTIONS)
+    limit = 6
+    vehicleHits, orderHits, historyHits, userHits = [], [], [], []
+
+    for item in visibleVehicles():
+        owners = " ".join(user.displayName or "" for user in item.assignedUsers)
+        if matches(
+            item.brand, item.model, item.licensePlate, item.vin,
+            item.firstRegistration, item.engineOil, item.gearboxOil,
+            item.diffOil, item.coolant, item.fuel, item.engineCode, owners,
+        ):
+            vehicleHits.append({
+                "label": item.displayName or "Unbenanntes Fahrzeug",
+                "meta": f"{item.licensePlate or 'Kein Kennzeichen'} · {item.vin or '–'}",
+                "url": url_for("vehicle", vehicleId=item.id),
+            })
+        for entry in item.serviceHistory:
+            if matches(
+                entry.description, entry.date.strftime("%d.%m.%Y"),
+                " ".join(categoryLabels.get(value, value) for value in entry.categories or []),
+                " ".join(workLabels.get(value, value) for value in entry.works or []),
+                entry.engineOil, entry.gearboxOil, entry.diffOil,
+            ):
+                historyHits.append({
+                    "label": (entry.description or "Historieneintrag").splitlines()[0][:80],
+                    "meta": f"{item.displayName} · {entry.date.strftime('%d.%m.%Y')} · {entry.mileage} km",
+                    "url": url_for("vehicle", vehicleId=item.id, _anchor=f"history-entry-{entry.id}"),
+                })
+
+    for item in visibleOrdersQuery().all():
+        owners = " ".join(user.displayName or "" for user in item.vehicle.assignedUsers)
+        if matches(
+            item.id, item.title, item.description,
+            item.date.strftime("%d.%m.%Y") if item.date else "",
+            item.vehicle.displayName, item.vehicle.licensePlate, owners,
+        ):
+            orderHits.append({
+                "label": item.title or "Auftrag",
+                "meta": f"{item.vehicle.displayName} · {'geschlossen' if item.isClosed else 'offen'}",
+                "url": url_for("order", orderId=item.id),
+            })
+
+    if isCurrentUserAdmin():
+        for item in User.query.order_by(User.name, User.email).all():
+            if matches(item.name, item.email, item.roleLabel):
+                userHits.append({
+                    "label": item.displayName,
+                    "meta": f"{item.roleLabel} · {item.email}",
+                    "url": url_for("userDetail", userId=item.id),
+                })
+
+    groups = [
+        {"title": title, "items": hits[:limit]}
+        for title, hits in (
+            ("Fahrzeuge", vehicleHits), ("Aufträge", orderHits),
+            ("Servicehistorie", historyHits), ("Benutzer", userHits),
+        )
+        if hits
+    ]
+    return jsonify(groups)
+
+
 @app.route("/users", methods=["GET", "POST"])
 @loginRequired
 def users():
@@ -1355,6 +1679,11 @@ def users():
         if User.query.filter_by(email=email).first():
             flash("Diese E-Mail-Adresse ist bereits vergeben.", "danger")
             return redirect(url_for("users"))
+        try:
+            phone = normalizePhone(request.form.get("phone"))
+        except ValueError:
+            flash("Die Telefonnummer ist ungültig.", "danger")
+            return redirect(url_for("users"))
 
         db.session.add(
             User(
@@ -1364,6 +1693,8 @@ def users():
                 isAdmin=role == ROLE_ADMIN,
                 role=role,
                 hourlyRate=hourlyRate,
+                phone=phone,
+                city=request.form.get("city", "").strip() or None,
             )
         )
         db.session.commit()
@@ -1372,6 +1703,30 @@ def users():
 
     userItems = allUsers()
     return render_template("users.html", users=userItems)
+
+
+@app.route("/users/<int:userId>")
+@loginRequired
+def userDetail(userId):
+    if not isCurrentUserAdmin():
+        return adminRedirect()
+    user = User.query.get_or_404(userId)
+    vehicles = sorted(user.vehicles, key=lambda item: (item.displayName or "").lower())
+    orderItems = sorted(
+        (item for vehicle in vehicles for item in vehicle.orders),
+        key=lambda item: item.date or datetime.min, reverse=True,
+    )
+    invoiceItems = sorted(
+        (invoice for item in orderItems for invoice in item.invoices),
+        key=lambda invoice: invoice.id, reverse=True,
+    )
+    totals = [vehicleTotals(vehicle) for vehicle in vehicles]
+    cost, income, hours = (sum(row[i] for row in totals) for i in (0, 1, 2))
+    return render_template(
+        "user_detail.html", viewedUser=user, vehicles=vehicles, orders=orderItems,
+        invoices=invoiceItems,
+        totalCost=cost, totalIncome=income, totalHours=hours, result=income - cost,
+    )
 
 
 @app.route("/users/<int:userId>/edit", methods=["POST"])
@@ -1401,6 +1756,12 @@ def editUser(userId):
         flash("Diese E-Mail-Adresse ist bereits vergeben.", "danger")
         return redirect(url_for("users"))
 
+    try:
+        phone = normalizePhone(request.form.get("phone"))
+    except ValueError:
+        flash("Die Telefonnummer ist ungültig.", "danger")
+        return redirect(url_for("users"))
+
     if password or passwordConfirm:
         if password != passwordConfirm:
             flash("Die Passwörter stimmen nicht überein.", "danger")
@@ -1423,6 +1784,8 @@ def editUser(userId):
 
     user.name = name
     user.email = email
+    user.phone = phone
+    user.city = request.form.get("city", "").strip() or None
     user.role = role
     user.isAdmin = role == ROLE_ADMIN
     user.hourlyRate = hourlyRate
@@ -1453,6 +1816,7 @@ def deleteUser(userId):
         return redirect(url_for("users"))
 
     user.vehicles.clear()
+    TimeClock.query.filter_by(user_id=user.id).delete()
     db.session.delete(user)
     db.session.commit()
     flash("Benutzer wurde gelöscht.", "success")
@@ -1468,6 +1832,8 @@ def addVehicle():
     if request.method == "POST":
         try:
             intervals = parseServiceIntervalsFromForm(request.form)
+            registration = joinRegistration(
+                request.form.get("regDay"), request.form.get("regMonth"), request.form.get("regYear"))
         except ValueError as error:
             flash(str(error), "danger")
             return render_template(
@@ -1479,7 +1845,8 @@ def addVehicle():
             brand=request.form.get("brand", "").strip(),
             model=request.form.get("model", "").strip(),
             vin=request.form.get("vin", "").strip(),
-            firstRegistration=request.form.get("firstRegistration", "").strip(),
+            vinData=json.dumps(parseStoredDetails(request.form.get("vinData"))),
+            firstRegistration=registration,
             engineOil=request.form.get("engineOil", "").strip(),
             gearboxOil=request.form.get("gearboxOil", "").strip(),
             diffOil=request.form.get("diffOil", "").strip(),
@@ -1857,6 +2224,17 @@ def deleteFuelEntry(vehicleId, entryId):
     ))
 
 
+@app.route("/api/vin/<vin>")
+@loginRequired
+def vinLookup(vin):
+    if not canModifyVehicleData():
+        return jsonify({"error": "Keine Berechtigung."}), 403
+    result = decodeVin(vin)
+    if not currentUser().isAdmin:
+        result.pop("raw", None)
+    return jsonify(result)
+
+
 @app.route("/edit_vehicle/<int:vehicleId>", methods=["GET", "POST"])
 @loginRequired
 def editVehicle(vehicleId):
@@ -1867,6 +2245,8 @@ def editVehicle(vehicleId):
     if request.method == "POST":
         try:
             intervals = parseServiceIntervalsFromForm(request.form)
+            registration = joinRegistration(
+                request.form.get("regDay"), request.form.get("regMonth"), request.form.get("regYear"))
         except ValueError as error:
             flash(str(error), "danger")
             return render_template(
@@ -1877,9 +2257,8 @@ def editVehicle(vehicleId):
         vehicleItem.brand = request.form.get("brand", "").strip()
         vehicleItem.model = request.form.get("model", "").strip()
         vehicleItem.vin = request.form.get("vin", "").strip()
-        vehicleItem.firstRegistration = request.form.get(
-            "firstRegistration", ""
-        ).strip()
+        vehicleItem.vinData = json.dumps(parseStoredDetails(request.form.get("vinData")))
+        vehicleItem.firstRegistration = registration
         vehicleItem.engineOil = request.form.get("engineOil", "").strip()
         vehicleItem.gearboxOil = request.form.get("gearboxOil", "").strip()
         vehicleItem.diffOil = request.form.get("diffOil", "").strip()
@@ -1939,18 +2318,32 @@ def addOrder(vehicleId):
         return accessDeniedRedirect()
 
     if request.method == "POST":
-        newOrder = Order(
-            title=request.form.get("title", "").strip(),
-            description=request.form.get("description", "").strip(),
-            date=parseFormDate(request.form.get("date")),
-            vehicle=vehicleItem,
-        )
-        db.session.add(newOrder)
-        db.session.commit()
-        flash("Auftrag wurde angelegt.", "success")
-        return redirect(url_for("order", orderId=newOrder.id))
+        return createOrder(vehicleItem)
 
     return render_template("add_order.html", vehicle=vehicleItem)
+
+
+def createOrder(vehicleItem):
+    newOrder = Order(
+        title=request.form.get("title", "").strip(),
+        description=request.form.get("description", "").strip(),
+        date=parseFormDate(request.form.get("date")),
+        vehicle=vehicleItem,
+    )
+    db.session.add(newOrder)
+    db.session.commit()
+    flash("Auftrag wurde angelegt.", "success")
+    return redirect(url_for("order", orderId=newOrder.id))
+
+
+@app.route("/orders/add", methods=["POST"])
+@loginRequired
+def addOrderFromList():
+    """New order from the order list or dashboard: the vehicle comes from the form."""
+    vehicleItem = db.session.get(Vehicle, request.form.get("vehicleId", type=int) or 0)
+    if not vehicleItem or not canModifyVehicleData() or not canAccessVehicle(vehicleItem):
+        return accessDeniedRedirect()
+    return createOrder(vehicleItem)
 
 
 @app.route("/order/<int:orderId>", methods=["GET", "POST"])
@@ -2031,7 +2424,14 @@ def order(orderId):
 
         db.session.commit()
         flash(message, "success")
-        return redirect(url_for("order", orderId=orderItem.id))
+        anchor = next((
+            value for key, value in (
+                ("cost_submit", "order-costs"),
+                ("time_submit", "order-times"),
+                ("income_submit", "order-incomes"),
+            ) if key in request.form
+        ), None)
+        return redirect(url_for("order", orderId=orderItem.id, _anchor=anchor))
 
     orderItem.lastOpenedAt = datetime.now()
     db.session.commit()
@@ -2066,6 +2466,8 @@ def order(orderId):
     return render_template(
         "order.html",
         order=orderItem,
+        spareParts=sortedSpareParts() if currentUser().canModifyVehicles else [],
+        orderClocks=liveClocks([orderItem.id]) if currentUser().canModifyVehicles else [],
         costs=sorted(
             orderItem.costs,
             key=lambda item: item.date or datetime.min,
@@ -2116,9 +2518,11 @@ def editOrder(orderId):
         return closedOrderRedirect(orderItem)
 
     if request.method == "POST":
-        orderItem.title = request.form.get("title", "").strip()
         orderItem.description = request.form.get("description", "").strip()
-        orderItem.date = parseFormDate(request.form.get("date"))
+        # the overview dialog posts only the description
+        if "title" in request.form:
+            orderItem.title = request.form["title"].strip()
+            orderItem.date = parseFormDate(request.form.get("date"))
         db.session.commit()
         flash("Auftrag wurde gespeichert.", "success")
         return redirect(url_for("order", orderId=orderItem.id))
@@ -2136,6 +2540,8 @@ def closeOrder(orderId):
     if orderItem.isClosed:
         flash("Der Auftrag ist bereits abgeschlossen.", "info")
     else:
+        for clock in list(orderItem.clocks):
+            stopClock(clock)
         orderItem.isClosed = True
         orderItem.closedAt = datetime.now()
         db.session.commit()
@@ -2186,12 +2592,19 @@ def editCost(costId):
 
     if request.method == "POST":
         cost.description = request.form.get("description", "").strip()
+        oldQuantity = cost.quantity or 0
         applyCostForm(cost, request.form)
+        if cost.sparePartId and abs(cost.quantity) < float("inf"):
+            delta = oldQuantity - cost.quantity
+            if not changeStock(cost.sparePartId, delta, allowNegative=delta >= 0):
+                db.session.rollback()
+                flash("So viele sind nicht auf Lager.", "danger")
+                return redirect(url_for("editCost", costId=costId))
         cost.person = request.form.get("person", "").strip()
         cost.date = parseFormDate(request.form.get("date"))
         db.session.commit()
         flash("Position wurde gespeichert.", "success")
-        return redirect(url_for("order", orderId=cost.order.id))
+        return redirect(url_for("order", orderId=cost.order.id, _anchor="order-costs"))
 
     userOptions = staffUsers()
     return render_template(
@@ -2219,7 +2632,7 @@ def editTime(timeId):
         workTime.isBillable = "isBillable" in request.form
         db.session.commit()
         flash("Arbeitszeit wurde gespeichert.", "success")
-        return redirect(url_for("order", orderId=workTime.order.id))
+        return redirect(url_for("order", orderId=workTime.order.id, _anchor="order-times"))
 
     userOptions = staffUsers()
     return render_template(
@@ -2238,6 +2651,9 @@ def editIncome(incomeId):
         return accessDeniedRedirect()
     if income.order.isClosed:
         return closedOrderRedirect(income.order)
+    if income.paidInvoice:
+        flash("Diese Einnahme gehört zu einer Rechnung. Zum Ändern dort den Haken „bezahlt“ entfernen.", "warning")
+        return redirect(url_for("order", orderId=income.order_id, _anchor="order-invoices"))
 
     if request.method == "POST":
         income.description = request.form.get("description", "").strip()
@@ -2246,7 +2662,7 @@ def editIncome(incomeId):
         income.date = parseFormDate(request.form.get("date"))
         db.session.commit()
         flash("Einnahme wurde gespeichert.", "success")
-        return redirect(url_for("order", orderId=income.order.id))
+        return redirect(url_for("order", orderId=income.order.id, _anchor="order-incomes"))
 
     userOptions = staffUsers()
     return render_template(
@@ -2267,6 +2683,8 @@ def deleteCost(costId):
     if orderItem.isClosed:
         return closedOrderRedirect(orderItem)
 
+    if cost.sparePartId:
+        changeStock(cost.sparePartId, cost.quantity or 0)
     db.session.delete(cost)
     db.session.commit()
     flash("Position wurde gelöscht.", "success")
@@ -2358,6 +2776,9 @@ def deleteIncome(incomeId):
         return accessDeniedRedirect()
     if orderItem.isClosed:
         return closedOrderRedirect(orderItem)
+    if income.paidInvoice:
+        flash("Diese Einnahme gehört zu einer Rechnung. Zum Ändern dort den Haken „bezahlt“ entfernen.", "warning")
+        return redirect(url_for("order", orderId=income.order_id, _anchor="order-invoices"))
 
     db.session.delete(income)
     db.session.commit()
@@ -2448,9 +2869,16 @@ def invoiceOrder(orderId):
     if not canModifyVehicleData() or not canAccessOrder(orderItem):
         return accessDeniedRedirect()
 
-    costs = sorted(orderItem.costs, key=lambda item: item.date or datetime.min)
-    times = sorted(orderItem.times, key=lambda item: item.date or datetime.min)
-    incomes = sorted(orderItem.incomes, key=lambda item: item.date or datetime.min)
+    def openItems(items):
+        return sorted(
+            (item for item in items if not item.isPaid),
+            key=lambda item: item.date or datetime.min,
+        )
+
+    costs = openItems(orderItem.costs)
+    times = openItems(orderItem.times)
+    incomes = openItems(orderItem.incomes)
+    paidCount = sum(item.isPaid for item in [*orderItem.costs, *orderItem.times])
     loggedHours = sum((item.hours or 0) for item in times)
 
     if request.method == "POST":
@@ -2458,10 +2886,13 @@ def invoiceOrder(orderId):
         selectedIncomeIds = set(request.form.getlist("income_id"))
         try:
             workers = parseInvoiceWorkers(request.form)
-            discounts = [
-                (item.description or "Einnahme", False, item.amount or 0, "all")
-                for item in incomes
+            deductions = [
+                item for item in incomes
                 if str(item.id) in selectedIncomeIds and (item.amount or 0) > 0
+            ]
+            discounts = [
+                (item.description or "Einnahme", False, item.amount, "all")
+                for item in deductions
             ] + parseInvoiceDiscounts(request.form)
         except ValueError:
             flash("Bitte gültige Zahlen für Stunden, Kosten und Rabatte angeben.", "danger")
@@ -2472,18 +2903,28 @@ def invoiceOrder(orderId):
             for item in selectedCosts
             if item.discountTotal > 0
         ]
-        buffer = buildInvoicePdf(
+        selectedTimeIds = set(request.form.getlist("time_id"))
+        selectedTimes = [item for item in times if str(item.id) in selectedTimeIds]
+        if not selectedCosts and not workers:
+            flash("Die Rechnung enthält keine Positionen oder Arbeitszeit.", "danger")
+            return redirect(url_for("invoiceOrder", orderId=orderItem.id))
+        buffer, total = buildInvoicePdf(
             orderItem,
             selectedCosts,
             workers,
             positionDiscounts + discounts,
         )
-        return send_file(
-            buffer,
-            as_attachment=True,
-            download_name=f"rechnung_{orderItem.id}.pdf",
-            mimetype="application/pdf",
-        )
+        db.session.add(Invoice(
+            order=orderItem,
+            amount=total,
+            pdf=buffer.getvalue(),
+            costs=selectedCosts,
+            times=selectedTimes,
+            deductions=deductions,
+        ))
+        db.session.commit()
+        flash("Rechnung wurde gespeichert.", "success")
+        return redirect(url_for("order", orderId=orderItem.id, _anchor="order-invoices"))
 
     return render_template(
         "invoice.html",
@@ -2492,11 +2933,238 @@ def invoiceOrder(orderId):
         incomes=incomes,
         times=times,
         loggedHours=loggedHours,
+        paidCount=paidCount,
         workerGroups=[
             (person, hours, hourlyRateForPerson(person))
             for person, hours in groupHoursByPerson(times) or [("", 0)]
         ],
     )
+
+
+def saveSparePart(part, message):
+    part.description = request.form.get("description", "").strip()
+    try:
+        applyCostForm(part, request.form)
+        if part.id is None:
+            part.stock = parseFormAmount(request.form.get("stock"))
+            if not 0 <= part.stock < float("inf"):
+                raise ValueError(part.stock)
+    except ValueError:
+        part.description = ""
+    if not part.description:
+        db.session.rollback()
+        flash("Bitte Beschreibung und gültige Zahlen angeben.", "danger")
+    else:
+        db.session.add(part)
+        db.session.commit()
+        flash(message, "success")
+    return redirect(url_for("spareParts"))
+
+
+@app.route("/spare_parts", methods=["GET", "POST"])
+@loginRequired
+def spareParts():
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+    if request.method == "POST":
+        return saveSparePart(SparePart(), "Ersatzteil wurde hinzugefügt.")
+    return render_template("spare_parts.html", parts=sortedSpareParts())
+
+
+def sortedSpareParts():
+    return SparePart.query.order_by(db.func.lower(SparePart.description)).all()
+
+
+@app.route("/spare_parts/<int:partId>/edit", methods=["POST"])
+@loginRequired
+def editSparePart(partId):
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+    return saveSparePart(SparePart.query.get_or_404(partId), "Ersatzteil wurde gespeichert.")
+
+
+def changeStock(partId, delta, allowNegative=True):
+    """Add delta in one SQL statement; returns False if nothing was booked."""
+    newStock = db.func.round(SparePart.stock + delta, 3)
+    query = SparePart.query.filter(SparePart.id == partId)
+    if not allowNegative:
+        query = query.filter(newStock >= 0)
+    return query.update({SparePart.stock: newStock}, synchronize_session="fetch") == 1
+
+
+@app.route("/spare_parts/<int:partId>/stock", methods=["POST"])
+@loginRequired
+def bookSparePartStock(partId):
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+    part = SparePart.query.get_or_404(partId)
+    try:
+        amount = parseFormAmount(request.form.get("amount"))
+    except ValueError:
+        amount = 0
+    direction = {"in": 1, "out": -1}.get(request.form.get("direction"))
+    if not direction or not 0 < amount < float("inf"):
+        flash("Bitte eine Anzahl größer als 0 angeben.", "danger")
+    elif not changeStock(part.id, direction * amount, allowNegative=direction > 0):
+        flash("So viele sind nicht auf Lager.", "danger")
+    else:
+        db.session.commit()
+        flash("Bestand wurde gebucht.", "success")
+    return redirect(url_for("spareParts"))
+
+
+@app.route("/spare_parts/<int:partId>/delete", methods=["POST"])
+@loginRequired
+def deleteSparePart(partId):
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+    part = SparePart.query.get_or_404(partId)
+    Cost.query.filter_by(sparePartId=part.id).update({Cost.sparePartId: None})
+    db.session.delete(part)
+    db.session.commit()
+    flash("Ersatzteil wurde gelöscht.", "success")
+    return redirect(url_for("spareParts"))
+
+
+@app.route("/order/<int:orderId>/add_spare_parts", methods=["POST"])
+@loginRequired
+def addSpareParts(orderId):
+    """Copy the chosen parts into the order; later changes to a part leave the order alone."""
+    orderItem = Order.query.get_or_404(orderId)
+    if not canModifyVehicleData() or not canAccessOrder(orderItem):
+        return accessDeniedRedirect()
+    if orderItem.isClosed:
+        return closedOrderRedirect(orderItem)
+
+    added = 0
+    for partId in request.form.getlist("partId", type=int):
+        part = db.session.get(SparePart, partId)
+        try:
+            quantity = parseFormQuantity(request.form.get(f"quantity_{partId}"))
+        except ValueError:
+            quantity = 0
+        if not part or not 0 < quantity < float("inf"):
+            db.session.rollback()
+            flash("Ungültige Auswahl oder Menge, es wurde nichts hinzugefügt.", "danger")
+            return redirect(url_for("order", orderId=orderItem.id, _anchor="order-costs"))
+        manual = json.loads(part.manualFields or "{}")
+        if quantity != part.quantity:
+            manual.pop("price", None)  # a typed total only fits the stored quantity
+        # "Außer Haus": not taken from our shelf, so no stock link either.
+        outside = f"outside_{partId}" in request.form
+        db.session.add(Cost(
+            order=orderItem, description=part.description, quantity=quantity,
+            amount=part.amount, saleAmount=part.saleAmount, discount=part.discount,
+            markup=part.markup, manualFields=json.dumps(manual) if manual else None,
+            person=request.form.get("person", "").strip(), date=datetime.now(),
+            sparePartId=None if outside else part.id,
+        ))
+        if not outside and not changeStock(part.id, -quantity, allowNegative=False):
+            message = f"{part.description}: nicht genug auf Lager, es wurde nichts hinzugefügt."
+            db.session.rollback()
+            flash(message, "danger")
+            return redirect(url_for("order", orderId=orderId, _anchor="order-costs"))
+        added += 1
+    db.session.commit()
+    flash(f"{added} Position(en) hinzugefügt." if added else "Kein Ersatzteil ausgewählt.",
+          "success" if added else "warning")
+    return redirect(url_for("order", orderId=orderItem.id, _anchor="order-costs"))
+
+
+@app.route("/invoices")
+@loginRequired
+def invoices():
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+    tabs = {"open": [], "archive": [], "paid": []}
+    for invoice in Invoice.query.order_by(Invoice.id.desc()):
+        tab = "paid" if invoice.isPaid else "archive" if invoice.order.isClosed else "open"
+        tabs[tab].append(invoice)
+    status = request.args.get("status")
+    status = status if status in tabs else "open"
+    return render_template("invoices.html", tabs=tabs, status=status)
+
+
+@app.route("/invoice/<int:invoiceId>/pdf")
+@loginRequired
+def invoicePdf(invoiceId):
+    invoice = Invoice.query.get_or_404(invoiceId)
+    if not canModifyVehicleData() or not canAccessOrder(invoice.order):
+        return accessDeniedRedirect()
+    return send_file(
+        io.BytesIO(invoice.pdf),
+        download_name=f"rechnung_{invoice.id}.pdf",
+        mimetype="application/pdf",
+    )
+
+
+@app.route("/invoice/<int:invoiceId>/paid", methods=["POST"])
+@loginRequired
+def setInvoicePaid(invoiceId):
+    """Book or take back the payment. Allowed on closed orders: money often comes later."""
+    invoice = Invoice.query.get_or_404(invoiceId)
+    orderItem = invoice.order
+    if not canModifyVehicleData() or not canAccessOrder(orderItem):
+        return accessDeniedRedirect()
+
+    wantsPaid = "isPaid" in request.form
+    if wantsPaid and not invoice.isPaid:
+        if any(item.isPaid for item in [*invoice.costs, *invoice.times, *invoice.deductions]):
+            flash(
+                "Positionen dieser Rechnung sind schon über eine andere Rechnung bezahlt.",
+                "danger",
+            )
+        else:
+            invoice.paidAt = parseFormDate(request.form.get("paidAt"))
+            invoice.income = Income(
+                description=f"Rechnung Nr. {invoice.id}",
+                amount=invoice.amount,
+                person="",
+                date=invoice.paidAt,
+                order=orderItem,
+            )
+            db.session.commit()
+            flash("Rechnung als bezahlt markiert, Einnahme wurde gebucht.", "success")
+    elif not wantsPaid and invoice.isPaid and orderItem.isClosed:
+        flash("Auftrag ist geschlossen, die Rechnung kann nicht mehr geöffnet werden.", "danger")
+    elif not wantsPaid and invoice.isPaid:
+        income, invoice.income, invoice.paidAt = invoice.income, None, None
+        if income:
+            db.session.delete(income)
+        db.session.commit()
+        flash("Zahlung zurückgenommen, die Einnahme wurde entfernt.", "info")
+
+    return invoiceRedirect(orderItem)
+
+
+@app.route("/invoice/<int:invoiceId>/cancel", methods=["POST"])
+@loginRequired
+def cancelInvoice(invoiceId):
+    """Delete the invoice and its booked income; its items become billable again."""
+    invoice = Invoice.query.get_or_404(invoiceId)
+    orderItem = invoice.order
+    if not canModifyVehicleData() or not canAccessOrder(orderItem):
+        return accessDeniedRedirect()
+
+    if orderItem.isClosed:
+        flash("Auftrag ist geschlossen, die Rechnung kann nicht mehr storniert werden.", "danger")
+        return invoiceRedirect(orderItem)
+
+    if invoice.income:
+        db.session.delete(invoice.income)
+    db.session.delete(invoice)
+    db.session.commit()
+    flash("Rechnung storniert.", "info")
+    return invoiceRedirect(orderItem)
+
+
+def invoiceRedirect(orderItem):
+    back = request.args.get("back", "")
+    if back == "order":
+        return redirect(url_for("order", orderId=orderItem.id, _anchor="order-invoices"))
+    if back.isdecimal():
+        return redirect(url_for("userDetail", userId=int(back), _anchor="user-invoices"))
+    return redirect(url_for("invoices", status=back if back in ("paid", "archive") else None))
 
 
 def loadServicePlanContext(vehicleItem):

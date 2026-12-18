@@ -201,7 +201,8 @@ def orderBanner(order, styles):
     if order.description:
         data.append([Paragraph(multilineText(order.description), styles["body"]), ""])
 
-    table = Table(data, colWidths=fitWidths([0.72, 0.28]), hAlign="LEFT")
+    # splitInRow: a description longer than one page must break instead of failing
+    table = Table(data, colWidths=fitWidths([0.72, 0.28]), hAlign="LEFT", splitInRow=1)
     tableStyle = [
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -822,7 +823,7 @@ def buildInvoicePdf(order, costs, workers, discounts=()):
         onLaterPages=drawDocumentPage,
     )
     buffer.seek(0)
-    return buffer
+    return buffer, totalCents / 100
 
 
 def buildVehiclePdf(vehicle, totals):

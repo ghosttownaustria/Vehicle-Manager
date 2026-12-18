@@ -52,6 +52,22 @@
         mileage: projectionData.mileage,
     } : null;
 
+    const rangeOptions = [
+        {months: 0, label: "Gesamter Zeitraum"},
+        {months: 6, label: "Letzte 6 Monate"},
+        {months: 12, label: "Letztes Jahr"},
+        {months: 24, label: "Letzte 2 Jahre"},
+        {months: 60, label: "Letzte 5 Jahre"},
+    ];
+    const rangeStorageKey = "serviceHistoryRangeMonths";
+    let rangeMonths = 0;
+    try {
+        const stored = Number(window.localStorage.getItem(rangeStorageKey));
+        if (rangeOptions.some(option => option.months === stored)) rangeMonths = stored;
+    } catch (error) {
+        // Storage can be blocked; the full range is a fine default.
+    }
+
     let openedEntries = [];
     let activeButton = null;
     let tooltipButton = null;
@@ -158,6 +174,23 @@
         return (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10) * power;
     }
 
+    // Returns the curve points inside the selected range, starting with an interpolated point at the range start.
+    function curveForRange() {
+        if (!rangeMonths) return curveEntries;
+        const endDate = new Date(projection?.time ?? curveEntries[curveEntries.length - 1].time);
+        endDate.setUTCMonth(endDate.getUTCMonth() - rangeMonths);
+        const cutoff = endDate.getTime();
+        if (cutoff <= curveEntries[0].time) return curveEntries;
+        const inside = curveEntries.filter(item => item.time >= cutoff);
+        if (inside.length && inside[0].time === cutoff) return inside;
+        const before = curveEntries.filter(item => item.time < cutoff).pop();
+        const next = inside[0];
+        const startMileage = next
+            ? before.mileage + (next.mileage - before.mileage) * (cutoff - before.time) / (next.time - before.time)
+            : before.mileage;
+        return [{id: "range-start", isFuel: true, time: cutoff, mileage: Math.round(startMileage)}, ...inside];
+    }
+
     function draw() {
         const width = plot.clientWidth;
         const height = plot.clientHeight;
@@ -171,15 +204,16 @@
         svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
 
         const left = 26, right = width - 82, top = 24, bottom = height - 48;
-        const values = curveEntries.map(item => item.mileage);
+        const curve = curveForRange();
+        const values = curve.map(item => item.mileage);
         if (projection) values.push(projection.mileage);
         const minimum = Math.min(...values), maximum = Math.max(...values);
         const span = Math.max(maximum - minimum, maximum * 0.08, 100);
         const step = Math.max(1, tickStep(span / 4));
         const lower = Math.max(0, Math.floor((minimum - span * 0.1) / step) * step);
         const upper = Math.ceil((maximum + span * 0.1) / step) * step;
-        const firstTime = curveEntries[0].time;
-        const lastTime = projection?.time ?? curveEntries[curveEntries.length - 1].time;
+        const firstTime = curve[0].time;
+        const lastTime = projection?.time ?? curve[curve.length - 1].time;
         const xPosition = time => firstTime === lastTime ? (left + right) / 2 : left + (time - firstTime) / (lastTime - firstTime) * (right - left);
         const yPosition = mileage => bottom - (mileage - lower) / (upper - lower) * (bottom - top);
 
@@ -204,7 +238,7 @@
             }, projection && i === tickCount - 1 ? "Heute" : label));
         }
 
-        const points = curveEntries.map(item => ({item, x: xPosition(item.time), y: yPosition(item.mileage)}));
+        const points = curve.map(item => ({item, x: xPosition(item.time), y: yPosition(item.mileage)}));
         let path = `M ${points[0].x} ${points[0].y}`;
         for (let i = 1; i < points.length; i++) {
             const previous = points[i - 1], point = points[i];
@@ -306,6 +340,30 @@
         element("span", null, "Letzter erfasster Stand"),
         element("strong", null, `${number.format(latest.mileage)} km`),
     );
+    if (!printView) {
+        const rangeSelect = element("select");
+        rangeSelect.id = "history-range";
+        for (const option of rangeOptions) {
+            const node = element("option", null, option.label);
+            node.value = String(option.months);
+            node.selected = option.months === rangeMonths;
+            rangeSelect.append(node);
+        }
+        rangeSelect.addEventListener("change", () => {
+            rangeMonths = Number(rangeSelect.value);
+            try {
+                window.localStorage.setItem(rangeStorageKey, String(rangeMonths));
+            } catch (error) {
+                // Persisting the choice is optional.
+            }
+            lastWidth = 0;
+            draw();
+        });
+        const rangeLabel = element("label", "history-chart-range", "Zeitraum");
+        rangeLabel.htmlFor = rangeSelect.id;
+        rangeLabel.append(rangeSelect);
+        chart.querySelector(".history-chart-summary").prepend(rangeLabel);
+    }
     chart.hidden = false;
     draw();
     fallback.hidden = !printView;

@@ -42,6 +42,24 @@ class InvoiceTests(unittest.TestCase):
     def test_purchase_total_uses_quantity(self):
         self.assertEqual(directOrderTotals(self.order)[0], 30)
 
+    def test_invoice_prefills_hourly_rate_of_worker(self):
+        worker = User.query.filter_by(email="admin@example.test").first()
+        worker.hourlyRate = 85.5
+        self.order.times[0].person = "Admin"
+        db.session.commit()
+        response = self.client.get(f"/order/{self.order.id}/invoice")
+        self.assertIn(b'name="workerRate" value="85.50"', response.data)
+
+    def test_admin_can_save_hourly_rate(self):
+        admin = User.query.filter_by(email="admin@example.test").first()
+        response = self.client.post(
+            f"/users/{admin.id}/edit",
+            data={"name": "Admin", "email": "admin@example.test",
+                  "role": "admin", "hourlyRate": "72,5"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(User.query.get(admin.id).hourlyRate, 72.5)
+
     def test_invoice_form_renders(self):
         response = self.client.get(f"/order/{self.order.id}/invoice")
         self.assertEqual(response.status_code, 200)

@@ -173,7 +173,7 @@ class FuelEntryTests(unittest.TestCase):
         context = next(c for name, c in templates if name == "fuel_entry_form.html")
         self.assertEqual(context["formValues"], {
             "date": "2024-02-29", "liters": "31.340", "mileage": "216143",
-            "price": "45.00", "isFullTank": True,
+            "price": "45.00", "isFullTank": True, "isAmountUnknown": False,
         })
         response = self.client.post(
             self.entry_url(entry, "edit"),
@@ -197,7 +197,7 @@ class FuelEntryTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 400)
                 context = next(c for name, c in templates if name == "fuel_entry_form.html")
                 self.assertTrue(context["formErrors"])
-                self.assertEqual(context["formValues"], {**data, "isFullTank": True})
+                self.assertEqual(context["formValues"], {**data, "isFullTank": True, "isAmountUnknown": False})
                 self.assertEqual(FuelEntry.query.count(), 0)
 
     def test_invalid_edit_does_not_partially_mutate_existing_record(self):
@@ -210,7 +210,7 @@ class FuelEntryTests(unittest.TestCase):
                 response = self.client.post(self.entry_url(entry, "edit"), data=data)
                 self.assertEqual(response.status_code, 400)
                 context = next(c for name, c in templates if name == "fuel_entry_form.html")
-                self.assertEqual(context["formValues"], {**data, "isFullTank": True})
+                self.assertEqual(context["formValues"], {**data, "isFullTank": True, "isAmountUnknown": False})
                 self.assertEqual(self.snapshot(entry), before)
                 self.assertEqual(FuelEntry.query.count(), 1)
 
@@ -348,6 +348,34 @@ class FuelEntryTests(unittest.TestCase):
         entry = self.create_entry()
         self.assertEqual(self.client.get(self.entry_url(entry, "delete")).status_code, 405)
         self.assertEqual(FuelEntry.query.count(), 1)
+
+    def test_unknown_amount_is_estimated_from_surrounding_fills(self):
+        # Two known intervals at 8 l/100 km, then an unknown full tank after 500 km.
+        self.create_entry(date="2024-01-01", liters="40", mileage="1000", price="60,00")
+        self.create_entry(date="2024-01-10", liters="40", mileage="1500", price="60,00")
+        unknown = self.create_entry(
+            date="2024-01-20", mileage="2000", isAmountUnknown="on", liters="", price="9",
+        )
+        self.create_entry(date="2024-01-30", liters="40", mileage="2500", price="60,00")
+
+        self.assertTrue(unknown.isAmountUnknown)
+        self.assertIsNone(unknown.price)
+        statistics, html = self.statistics()
+        row = next(item for item in statistics["rows"] if item["entry"].id == unknown.id)
+        self.assertEqual(row["estimate"]["liters"], Decimal("40"))
+        self.assertEqual(row["estimate"]["price"], Decimal("60.00"))
+        self.assertIsNone(row["interval"])
+        self.assertEqual(statistics["summary"]["unknownCount"], 1)
+        self.assertEqual(statistics["summary"]["totalLiters"], Decimal("120"))
+        self.assertEqual(statistics["summary"]["intervalCount"], 2)
+        self.assertIn("Prognose", html)
+
+    def test_unknown_amount_without_known_intervals_has_no_estimate(self):
+        unknown = self.create_entry(mileage="1000", isAmountUnknown="on", liters="")
+        statistics, html = self.statistics()
+        self.assertIsNone(statistics["rows"][0]["estimate"])
+        self.assertEqual(statistics["rows"][0]["entry"].id, unknown.id)
+        self.assertIn("Keine Prognose möglich", html)
 
     def test_startup_adds_fuel_table_and_preserves_existing_data(self):
         vehicle_id = self.vehicle.id

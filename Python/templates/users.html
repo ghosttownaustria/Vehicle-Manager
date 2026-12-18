@@ -56,6 +56,10 @@
                 {% endfor %}
             </select>
         </div>
+        <div class="field span-4">
+            <label for="hourlyRate">Standard-Stundenlohn (&euro;)</label>
+            <input id="hourlyRate" type="number" step="0.01" min="0" name="hourlyRate" value="0">
+        </div>
         <div class="actions span-12">
             <button class="btn btn-primary" type="submit">Benutzer anlegen</button>
         </div>
@@ -94,11 +98,15 @@
                                     {% endfor %}
                                 </select>
                             </div>
-                            <div class="field span-6">
+                            <div class="field span-4">
+                                <label for="hourlyRate_{{ user.id }}">Standard-Stundenlohn (&euro;)</label>
+                                <input id="hourlyRate_{{ user.id }}" type="number" step="0.01" min="0" name="hourlyRate" value="{{ '%.2f'|format(user.hourlyRate or 0) }}">
+                            </div>
+                            <div class="field span-4">
                                 <label for="password_{{ user.id }}">Neues Passwort</label>
                                 <input id="password_{{ user.id }}" type="password" name="password">
                             </div>
-                            <div class="field span-6">
+                            <div class="field span-4">
                                 <label for="passwordConfirm_{{ user.id }}">Neues Passwort wiederholen</label>
                                 <input id="passwordConfirm_{{ user.id }}" type="password" name="passwordConfirm">
                             </div>

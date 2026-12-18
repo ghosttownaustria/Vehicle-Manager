@@ -31,6 +31,7 @@ class FuelStatisticsTests(unittest.TestCase):
             "averagePricePerLiter": None, "distance": 0,
             "intervalLiters": Decimal("0"), "averageConsumption": None,
             "averageCentsPerKm": None, "intervalCount": 0,
+            "unknownCount": 0, "estimatedCount": 0,
         })
 
     def test_partial_fills_are_counted_until_next_full_tank_with_mileage(self):

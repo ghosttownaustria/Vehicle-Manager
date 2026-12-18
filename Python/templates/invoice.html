@@ -85,7 +85,7 @@
         </div>
         {% endif %}
         <div id="worker-rows">
-        {% for person, hours in workerGroups %}
+        {% for person, hours, rate in workerGroups %}
         <div class="grid worker-row" data-person="{{ person }}" style="margin-bottom: 12px">
             <div class="field span-12">
                 <label>Bezeichnung auf der Rechnung: "Arbeitsstunden &hellip;"</label>
@@ -97,7 +97,7 @@
             </div>
             <div class="field span-4">
                 <label>Stundenlohn (&euro;)</label>
-                <input type="number" step="0.01" min="0" name="workerRate" value="0">
+                <input type="number" step="0.01" min="0" name="workerRate" value="{{ '%.2f'|format(rate) }}">
             </div>
             <div class="field span-4">
                 <label>Gesamtkosten Stunden (&euro;)</label>

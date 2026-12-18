@@ -355,15 +355,16 @@ def exportJson(filePath=DEFAULT_EXPORT_FILE):
                 }
             )
         for entry in sorted(vehicle.fuelEntries, key=lambda item: (item.date, item.id)):
-            vehicleData["fuelEntries"].append(
-                {
-                    "date": entry.date.isoformat(),
-                    "liters": str(entry.liters),
-                    "mileage": entry.mileage,
-                    "price": str(entry.price) if entry.price is not None else None,
-                    "isFullTank": bool(entry.isFullTank),
-                }
-            )
+            fuelData = {
+                "date": entry.date.isoformat(),
+                "liters": str(entry.liters),
+                "mileage": entry.mileage,
+                "price": str(entry.price) if entry.price is not None else None,
+                "isFullTank": bool(entry.isFullTank),
+            }
+            if entry.isAmountUnknown:
+                fuelData.update({"liters": None, "price": None, "isAmountUnknown": True})
+            vehicleData["fuelEntries"].append(fuelData)
         data.append(vehicleData)
 
     filePath.write_text(
@@ -458,6 +459,7 @@ def importFuelEntries(vehicle, fuelData):
                 entryData.get("mileage"),
                 entryData.get("price"),
                 entryData.get("isFullTank", False),
+                entryData.get("isAmountUnknown", False),
             )
         except ValueError as error:
             raise ValueError(f"Tankbuch-Eintrag {index}: {error}") from error

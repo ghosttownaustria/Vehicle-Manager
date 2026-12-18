@@ -183,6 +183,12 @@ def safeText(value, fallback="–"):
     return escape(text) if text else fallback
 
 
+def multilineText(value):
+    """Escape text and turn line breaks into <br/> tags for Paragraph."""
+    text = safeText(value)
+    return "<br/>".join(text.splitlines())
+
+
 def orderBanner(order, styles):
     status = "Abgeschlossen" if order.isClosed else "Offen"
     statusDetails = f"{status}<br/>{formatDate(order.date)}"
@@ -193,7 +199,7 @@ def orderBanner(order, styles):
         ]
     ]
     if order.description:
-        data.append([Paragraph(safeText(order.description), styles["body"]), ""])
+        data.append([Paragraph(multilineText(order.description), styles["body"]), ""])
 
     table = Table(data, colWidths=fitWidths([0.72, 0.28]), hAlign="LEFT")
     tableStyle = [
@@ -433,7 +439,123 @@ def summaryTable(totalCost, totalIncome, totalHours, result, styles, title):
     return table
 
 
-def buildOrderPdf(order, totals):
+UNASSIGNED_PERSON = "Ohne Zuordnung"
+
+
+def splitByWeights(totalCents, weights):
+    """Distribute cents proportionally to weights; the parts always add up to totalCents."""
+    weightSum = sum(weights)
+    if not weights:
+        return []
+    if weightSum <= 0:
+        weights = [1] * len(weights)
+        weightSum = len(weights)
+    exactParts = [totalCents * weight / weightSum for weight in weights]
+    parts = [int(part // 1) for part in exactParts]
+    missing = totalCents - sum(parts)
+    byFraction = sorted(
+        range(len(parts)), key=lambda index: exactParts[index] - parts[index], reverse=True
+    )
+    for index in byFraction[:missing]:
+        parts[index] += 1
+    return parts
+
+
+def orderItems(order):
+    """Return (costs, times, incomes) of the order and its attached vehicles."""
+    costs, times, incomes = list(order.costs), list(order.times), list(order.incomes)
+    for vehicle in order.attachedVehicles:
+        for vehicleOrder in vehicle.orders:
+            costs.extend(vehicleOrder.costs)
+            times.extend(vehicleOrder.times)
+            incomes.extend(vehicleOrder.incomes)
+    return costs, times, incomes
+
+
+def calculateSplit(order, hourlyRates=None):
+    """Split the order income between all involved persons.
+
+    Expenses are paid back to whoever made them first. The remainder is
+    shared by work value (hours times hourly rate); without any rate it
+    falls back to hours, without any hours to equal shares.
+    Returns a list of dicts with person, expenses, hours, workValue, share, payout.
+    """
+    hourlyRates = hourlyRates or {}
+    costs, times, incomes = orderItems(order)
+
+    expensesByPerson, hoursByPerson = {}, {}
+    for cost in costs:
+        person = (cost.person or "").strip() or UNASSIGNED_PERSON
+        expensesByPerson[person] = expensesByPerson.get(person, 0) + toCents(cost.purchaseTotal)
+    for workTime in times:
+        person = (workTime.person or "").strip() or UNASSIGNED_PERSON
+        hoursByPerson[person] = hoursByPerson.get(person, 0) + (workTime.hours or 0)
+
+    persons = sorted(set(expensesByPerson) | set(hoursByPerson), key=str.lower)
+    if not persons:
+        return []
+
+    workValues = {
+        person: hoursByPerson.get(person, 0) * (hourlyRates.get(person) or 0)
+        for person in persons
+    }
+    weights = [workValues[person] for person in persons]
+    if sum(weights) <= 0:
+        weights = [hoursByPerson.get(person, 0) for person in persons]
+
+    remainderCents = sum(toCents(item.amount) for item in incomes) - sum(
+        expensesByPerson.values()
+    )
+    shares = splitByWeights(remainderCents, weights)
+    return [
+        {
+            "person": person,
+            "expenses": expensesByPerson.get(person, 0) / 100,
+            "hours": hoursByPerson.get(person, 0),
+            "workValue": workValues[person],
+            "share": share / 100,
+            "payout": (expensesByPerson.get(person, 0) + share) / 100,
+        }
+        for person, share in zip(persons, shares)
+    ]
+
+
+def splitTable(rows, styles):
+    """Section "Aufteilung": expense refunds first, remainder by work value."""
+    tableRows = [
+        [
+            Paragraph(safeText(row["person"]), styles["body"]),
+            amountCell(row["expenses"], styles),
+            hoursCell(row["hours"], styles),
+            amountCell(row["workValue"], styles),
+            amountCell(row["share"], styles),
+            amountCell(row["payout"], styles, bold=True),
+        ]
+        for row in rows
+    ]
+    if rows:
+        tableRows.append(
+            [
+                Paragraph("Gesamt", styles["bold"]),
+                amountCell(sum(row["expenses"] for row in rows), styles, bold=True),
+                hoursCell(sum(row["hours"] for row in rows), styles, bold=True),
+                amountCell(sum(row["workValue"] for row in rows), styles, bold=True),
+                amountCell(sum(row["share"] for row in rows), styles, bold=True),
+                amountCell(sum(row["payout"] for row in rows), styles, bold=True),
+            ]
+        )
+    return sectionTable(
+        "Aufteilung",
+        ["Person", "Auslagen", "Stunden", "Arbeitswert", "Anteil Rest", "Auszahlung"],
+        tableRows,
+        [0.24, 0.14, 0.12, 0.16, 0.17, 0.17],
+        styles,
+        "Keine beteiligten Personen",
+        rightColumns=(1, 2, 3, 4, 5),
+    )
+
+
+def buildOrderPdf(order, totals, hourlyRates=None):
     styles = pdfStyles()
     buffer = io.BytesIO()
     document = createDocument(
@@ -472,6 +594,8 @@ def buildOrderPdf(order, totals):
                 styles,
                 "Zusammenfassung",
             ),
+            Spacer(1, 5 * mm),
+            splitTable(calculateSplit(order, hourlyRates), styles),
         ]
     )
     document.build(

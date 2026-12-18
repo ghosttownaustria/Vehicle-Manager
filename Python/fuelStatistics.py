@@ -22,6 +22,13 @@ def buildFuelStatistics(entries):
     after corrected readings. isBaseline marks rows that start a measurement
     without closing a valid interval. Missing prices never count as zero when
     calculating costs per kilometer or the average price per liter.
+
+    Entries flagged isAmountUnknown carry neither liters nor price. Their
+    interval cannot yield a consumption value, so it stays out of the averages.
+    Instead the liters and price of the unknown fill are estimated from the
+    interval distance, the average consumption of all fully known intervals
+    and the price per liter of the nearest priced fills. Such rows get an
+    "estimate" dictionary.
     """
     zero = Decimal("0")
     hundred = Decimal("100")
@@ -37,6 +44,8 @@ def buildFuelStatistics(entries):
         "averageConsumption": None,
         "averageCentsPerKm": None,
         "intervalCount": 0,
+        "unknownCount": 0,
+        "estimatedCount": 0,
     }
     pricedLiters = zero
     intervalTotalPrice = zero
@@ -47,24 +56,39 @@ def buildFuelStatistics(entries):
     pendingPrice = zero
     pendingPricesKnown = True
     pendingMileageValid = True
+    pendingUnknownRows = []
+    estimateTasks = []
+    pricedFills = []
 
     for entry in sorted(entries, key=lambda item: (item.date, item.id)):
-        liters = _decimal(entry.liters)
-        price = _decimal(entry.price) if entry.price is not None else None
+        isUnknown = bool(getattr(entry, "isAmountUnknown", False))
+        liters = zero if isUnknown else _decimal(entry.liters)
+        price = (
+            _decimal(entry.price) if not isUnknown and entry.price is not None else None
+        )
         summary["count"] += 1
-        summary["totalLiters"] += liters
-        if price is None:
-            summary["missingPriceCount"] += 1
+        if isUnknown:
+            summary["unknownCount"] += 1
         else:
-            summary["totalPrice"] += price
-            pricedLiters += liters
+            summary["totalLiters"] += liters
+            if price is None:
+                summary["missingPriceCount"] += 1
+            else:
+                summary["totalPrice"] += price
+                pricedLiters += liters
+                pricedFills.append((entry.date, price / liters))
 
-        row = {"entry": entry, "interval": None, "isBaseline": False}
+        row = {
+            "entry": entry, "interval": None, "isBaseline": False,
+            "isUnknown": isUnknown, "estimate": None,
+        }
         rows.append(row)
         isBoundary = entry.isFullTank and entry.mileage is not None
 
         if baseline is not None:
             pendingLiters += liters
+            if isUnknown:
+                pendingUnknownRows.append(row)
             if price is None:
                 pendingPricesKnown = False
             else:
@@ -76,7 +100,12 @@ def buildFuelStatistics(entries):
 
             if isBoundary:
                 distance = entry.mileage - baseline.mileage
-                if distance > 0 and pendingMileageValid:
+                if distance > 0 and pendingMileageValid and pendingUnknownRows:
+                    estimateTasks.append({
+                        "distance": distance, "knownLiters": pendingLiters,
+                        "rows": pendingUnknownRows,
+                    })
+                elif distance > 0 and pendingMileageValid:
                     row["interval"] = {
                         "distance": distance,
                         "liters": pendingLiters,
@@ -101,6 +130,7 @@ def buildFuelStatistics(entries):
             pendingPrice = zero
             pendingPricesKnown = True
             pendingMileageValid = True
+            pendingUnknownRows = []
 
     if pricedLiters > 0:
         summary["averagePricePerLiter"] = summary["totalPrice"] / pricedLiters
@@ -113,4 +143,33 @@ def buildFuelStatistics(entries):
                 intervalTotalPrice * hundred / summary["distance"]
             )
 
+    _applyEstimates(estimateTasks, summary, pricedFills)
     return {"rows": rows, "summary": summary}
+
+
+def _nearestPricePerLiter(day, pricedFills, count=3):
+    """Average the price per liter of the priced fills closest in time."""
+    if not pricedFills:
+        return None
+    nearest = sorted(pricedFills, key=lambda fill: abs((fill[0] - day).days))[:count]
+    return sum(fill[1] for fill in nearest) / len(nearest)
+
+
+def _applyEstimates(tasks, summary, pricedFills):
+    """Estimate liters and price of unknown fills from the average consumption."""
+    averageConsumption = summary["averageConsumption"]
+    if averageConsumption is None:
+        return
+    for task in tasks:
+        expectedLiters = task["distance"] * averageConsumption / Decimal("100")
+        unknownLiters = max(expectedLiters - task["knownLiters"], Decimal("0"))
+        share = unknownLiters / len(task["rows"])
+        for row in task["rows"]:
+            pricePerLiter = _nearestPricePerLiter(row["entry"].date, pricedFills)
+            row["estimate"] = {
+                "liters": share,
+                "price": share * pricePerLiter if pricePerLiter is not None else None,
+                "distance": task["distance"],
+                "consumption": averageConsumption,
+            }
+            summary["estimatedCount"] += 1

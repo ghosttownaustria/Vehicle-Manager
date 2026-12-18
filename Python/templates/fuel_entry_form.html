@@ -21,7 +21,12 @@
 
 <div class="card fuel-form-card">
     <form method="post" class="fuel-form">
-        <p class="hint fuel-required-hint">Menge und Datum sind Pflichtangaben. Alle weiteren Angaben sind optional.</p>
+        <p class="hint fuel-required-hint">Menge und Datum sind Pflichtangaben, außer die Menge ist unbekannt. Alle weiteren Angaben sind optional.</p>
+        <label class="checkbox-item fuel-full-choice" for="fuel-is-unknown">
+            <input id="fuel-is-unknown" type="checkbox" name="isAmountUnknown" value="1" {{ 'checked' if formValues.isAmountUnknown else '' }} aria-describedby="fuel-unknown-hint">
+            <span>Tankmenge und Preis unbekannt</span>
+        </label>
+        <p class="hint" id="fuel-unknown-hint">Die Tankung wird automatisch aus den Tankungen davor und danach berechnet und als Prognose angezeigt. Am besten mit Kilometerstand und Volltankung angeben.</p>
         <div class="grid">
             <div class="field span-6">
                 <label for="fuel-liters">Menge (Liter) *</label>
@@ -50,6 +55,20 @@
         </label>
         <p class="hint" id="fuel-full-hint">Für ein Verbrauchsintervall sind zwei Volltankungen mit Kilometerstand nötig. Dazwischen liegende Teilfüllungen werden automatisch addiert, auch ohne Kilometerstand. Die erste Volltankung mit Kilometerstand setzt den Startpunkt.</p>
         <p class="hint">Bei mehreren Tankungen am selben Tag gilt die Erfassungsreihenfolge.</p>
+
+        <script>
+            (() => {
+                const unknown = document.getElementById("fuel-is-unknown");
+                const liters = document.getElementById("fuel-liters");
+                const price = document.getElementById("fuel-price");
+                const update = () => {
+                    liters.disabled = price.disabled = unknown.checked;
+                    liters.required = !unknown.checked;
+                };
+                unknown.addEventListener("change", update);
+                update();
+            })();
+        </script>
 
         <div class="actions fuel-form-actions">
             <button class="btn btn-primary" type="submit">{{ 'Änderungen speichern' if entry else 'Tankung speichern' }}</button>

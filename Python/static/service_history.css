@@ -20,6 +20,8 @@
 .history-chart-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .history-chart-heading h3 { margin: 0; font-size: 1rem; }
 .history-chart-summary { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: 12px 26px; }
+.history-chart-range { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: .8rem; }
+.history-chart-range select { font: inherit; color: var(--text); padding: 4px 8px; }
 .history-chart-latest { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: .8rem; text-align: right; }
 .history-chart-latest strong { color: var(--text); font-size: 1rem; }
 .history-chart-estimate { display: flex; flex-direction: column; gap: 2px; text-align: right; color: var(--muted); font-size: .8rem; }

@@ -1,4 +1,6 @@
 import calendar
+import json
+import math
 import os
 import re
 from datetime import date, datetime
@@ -217,6 +219,7 @@ class User(db.Model):
     passwordHash = db.Column(db.String(200), nullable=False)
     isAdmin = db.Column(db.Boolean, nullable=False, default=False)
     role = db.Column(db.String(20), nullable=False, default=ROLE_CUSTOMER)
+    hourlyRate = db.Column(db.Float, nullable=False, default=0)
 
     @property
     def displayName(self):
@@ -555,6 +558,10 @@ class FuelEntry(db.Model):
     mileage = db.Column(db.Integer)
     price = db.Column(db.Numeric(12, 2))
     isFullTank = db.Column(db.Boolean, nullable=False, default=False)
+    # Liters and price are placeholders while this flag is set; statistics estimate them.
+    isAmountUnknown = db.Column(
+        db.Boolean, nullable=False, default=False, server_default="0",
+    )
     __table_args__ = (
         db.CheckConstraint(
             "liters > 0 AND liters <= 9999999.999", name="fuel_liters_range",
@@ -578,6 +585,7 @@ class Cost(db.Model):
     quantity = db.Column(db.Float, nullable=False, default=1)
     markup = db.Column(db.String(10), nullable=False, default="manual")
     discount = db.Column(db.Float, nullable=False, default=0)
+    manualFields = db.Column(db.Text, nullable=False, default="{}")
     person = db.Column(db.String(100))
     date = db.Column(db.DateTime)
     order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False)
@@ -602,6 +610,17 @@ class Cost(db.Model):
     @property
     def purchaseTotal(self):
         return (self.amount or 0) * (self.quantity or 0)
+
+
+class StandardPosition(db.Model):
+    """Reusable position template (e.g. a spare part) without a quantity."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    description = db.Column(db.String(200), nullable=False)
+    amount = db.Column(db.Float, nullable=False, default=0)
+    saleAmount = db.Column(db.Float, nullable=False, default=0)
+    discount = db.Column(db.Float, nullable=False, default=0)
+    manualFields = db.Column(db.Text, nullable=False, default="{}")
 
 
 class WorkTime(db.Model):
@@ -641,6 +660,16 @@ def initializeDatabase():
                 migrations.append(
                     f'ALTER TABLE "service_history_entry" ADD COLUMN "{field}" VARCHAR(50)'
                 )
+
+    if "fuel_entry" in tableNames:
+        fuelColumns = {
+            column["name"] for column in inspector.get_columns("fuel_entry")
+        }
+        if "isAmountUnknown" not in fuelColumns:
+            migrations.append(
+                'ALTER TABLE "fuel_entry" '
+                'ADD COLUMN "isAmountUnknown" BOOLEAN NOT NULL DEFAULT 0'
+            )
 
     if "vehicle" in tableNames:
         vehicleColumns = {
@@ -690,6 +719,15 @@ def initializeDatabase():
                 'ALTER TABLE "cost" ADD COLUMN "discount" FLOAT NOT NULL DEFAULT 0'
             )
 
+    for tableName in ("cost", "standard_position"):
+        if tableName in tableNames and "manualFields" not in {
+            column["name"] for column in inspector.get_columns(tableName)
+        }:
+            migrations.append(
+                f'ALTER TABLE "{tableName}" '
+                "ADD COLUMN \"manualFields\" TEXT NOT NULL DEFAULT '{}'"
+            )
+
     if "work_time" in tableNames:
         workTimeColumns = {
             column["name"] for column in inspector.get_columns("work_time")
@@ -716,6 +754,11 @@ def initializeDatabase():
             migrations.append(
                 'ALTER TABLE "user" '
                 "ADD COLUMN \"role\" VARCHAR(20) NOT NULL DEFAULT 'customer'"
+            )
+        if "hourlyRate" not in userColumns:
+            migrations.append(
+                'ALTER TABLE "user" '
+                'ADD COLUMN "hourlyRate" FLOAT NOT NULL DEFAULT 0'
             )
 
     if migrations:
@@ -769,17 +812,43 @@ def parseFormQuantity(value):
     return float(str(value).replace(",", "."))
 
 
+PRICE_FIELD_NAMES = {
+    "quantity", "ekNet", "ekGross", "markupEur", "markupPct",
+    "vkNet", "vkGross", "discountEur", "discountPct", "price",
+}
+
+
+def parseManualFields(value):
+    """Validate the JSON map of manually entered price fields sent by the form."""
+    try:
+        data = json.loads(value or "{}")
+    except ValueError:
+        return "{}"
+    if not isinstance(data, dict):
+        return "{}"
+    return json.dumps({
+        key: number
+        for key, number in data.items()
+        if key in PRICE_FIELD_NAMES
+        and isinstance(number, (int, float))
+        and not isinstance(number, bool)
+        and math.isfinite(number)
+    })
+
+
 def applyCostForm(cost, form):
     """Store the gross purchase and sale prices and the per-unit discount.
 
     All other displayed values (net prices, markup, discount percent, total)
-    are derived in the browser by cost_markup.js and not stored.
+    are derived in the browser by cost_markup.js and not stored. Which fields
+    were typed by the user is kept in manualFields.
     """
     cost.amount = parseFormAmount(form.get("amount"))
     cost.quantity = parseFormQuantity(form.get("quantity"))
     cost.markup = MARKUP_MANUAL
     cost.saleAmount = parseFormAmount(form.get("saleAmount"))
     cost.discount = parseFormAmount(form.get("discount"))
+    cost.manualFields = parseManualFields(form.get("manualFields"))
 
 
 def parseFormInteger(value):
@@ -830,7 +899,21 @@ def validateServiceHistoryData(dateValue, mileageValue, categories, works):
     )
 
 
-def validateFuelEntryData(dateValue, litersValue, mileageValue, priceValue, isFullTankValue):
+UNKNOWN_FUEL_LITERS = Decimal("0.001")
+
+
+def parseCheckboxValue(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value in {"", "on", "true", "false", "1", "0"}:
+        return value in {"on", "true", "1"}
+    raise ValueError("Bitte eine gültige Angabe zur Volltankung machen.")
+
+
+def validateFuelEntryData(
+    dateValue, litersValue, mileageValue, priceValue, isFullTankValue,
+    isAmountUnknownValue=False,
+):
     """Share strict validation between tank-book forms and JSON imports."""
     try:
         parsedDate = date.fromisoformat(dateValue)
@@ -858,8 +941,17 @@ def validateFuelEntryData(dateValue, litersValue, mileageValue, priceValue, isFu
             )
         return number
 
-    liters = parseDecimal(litersValue, "Menge (Liter)", 3, "9999999.999")
-    price = parseDecimal(priceValue, "Gesamtpreis (€)", 2, "9999999999.99", optional=True)
+    try:
+        isAmountUnknown = parseCheckboxValue(isAmountUnknownValue)
+    except ValueError:
+        raise ValueError("Bitte eine gültige Angabe zu unbekannter Menge machen.")
+    if isAmountUnknown:
+        liters, price = UNKNOWN_FUEL_LITERS, None
+    else:
+        liters = parseDecimal(litersValue, "Menge (Liter)", 3, "9999999.999")
+        price = parseDecimal(
+            priceValue, "Gesamtpreis (€)", 2, "9999999999.99", optional=True,
+        )
     mileage = None
     if mileageValue is not None and mileageValue != "":
         mileageText = str(mileageValue).strip()
@@ -873,18 +965,12 @@ def validateFuelEntryData(dateValue, litersValue, mileageValue, priceValue, isFu
             )
         mileage = int(mileageText)
 
-    if isinstance(isFullTankValue, bool):
-        isFullTank = isFullTankValue
-    elif isinstance(isFullTankValue, str) and isFullTankValue in {
-        "", "on", "true", "false", "1", "0",
-    }:
-        isFullTank = isFullTankValue in {"on", "true", "1"}
-    else:
-        raise ValueError("Bitte eine gültige Angabe zur Volltankung machen.")
+    isFullTank = parseCheckboxValue(isFullTankValue)
 
     return {
         "date": parsedDate, "liters": liters, "mileage": mileage,
         "price": price, "isFullTank": isFullTank,
+        "isAmountUnknown": isAmountUnknown,
     }
 
 
@@ -1254,6 +1340,11 @@ def users():
         password = request.form.get("password", "")
         passwordConfirm = request.form.get("passwordConfirm", "")
         role = parseRole(request.form.get("role"))
+        try:
+            hourlyRate = max(parseFormAmount(request.form.get("hourlyRate")), 0)
+        except ValueError:
+            flash("Bitte einen gültigen Stundenlohn angeben.", "danger")
+            return redirect(url_for("users"))
 
         if not name or not email or not password:
             flash("Name, E-Mail-Adresse und Passwort sind Pflichtfelder.", "danger")
@@ -1272,6 +1363,7 @@ def users():
                 passwordHash=generate_password_hash(password),
                 isAdmin=role == ROLE_ADMIN,
                 role=role,
+                hourlyRate=hourlyRate,
             )
         )
         db.session.commit()
@@ -1294,6 +1386,11 @@ def editUser(userId):
     password = request.form.get("password", "")
     passwordConfirm = request.form.get("passwordConfirm", "")
     role = parseRole(request.form.get("role"), user.role)
+    try:
+        hourlyRate = max(parseFormAmount(request.form.get("hourlyRate")), 0)
+    except ValueError:
+        flash("Bitte einen gültigen Stundenlohn angeben.", "danger")
+        return redirect(url_for("users"))
 
     if not name or not email:
         flash("Name und E-Mail-Adresse sind Pflichtfelder.", "danger")
@@ -1328,6 +1425,7 @@ def editUser(userId):
     user.email = email
     user.role = role
     user.isAdmin = role == ROLE_ADMIN
+    user.hourlyRate = hourlyRate
     if password:
         user.passwordHash = generate_password_hash(password)
     db.session.commit()
@@ -1686,7 +1784,10 @@ def fuelEntryForm(vehicleItem, entry=None):
         "mileage": str(entry.mileage) if entry and entry.mileage is not None else "",
         "price": str(entry.price) if entry and entry.price is not None else "",
         "isFullTank": entry.isFullTank if entry else False,
+        "isAmountUnknown": entry.isAmountUnknown if entry else False,
     }
+    if entry and entry.isAmountUnknown:
+        formValues["liters"] = formValues["price"] = ""
     formErrors = []
     if request.method == "POST":
         formValues = {
@@ -1694,11 +1795,13 @@ def fuelEntryForm(vehicleItem, entry=None):
             for key in ("date", "liters", "mileage", "price")
         }
         fullTankValue = request.form.get("isFullTank", "")
+        unknownValue = request.form.get("isAmountUnknown", "")
         formValues["isFullTank"] = fullTankValue in {"on", "true", "1"}
+        formValues["isAmountUnknown"] = unknownValue in {"on", "true", "1"}
         try:
             values = validateFuelEntryData(
                 formValues["date"], formValues["liters"], formValues["mileage"],
-                formValues["price"], fullTankValue,
+                formValues["price"], fullTankValue, unknownValue,
             )
         except ValueError as error:
             formErrors.append(str(error))
@@ -1993,6 +2096,9 @@ def order(orderId):
         ],
         servicePlanTaskGroups=groupServicePlanTasks(orderItem.servicePlanItems),
         attachableVehicles=attachableVehicles,
+        standardPositions=StandardPosition.query.order_by(
+            db.func.lower(StandardPosition.description)
+        ).all(),
         personUserOptions=personUserOptions,
         personUserOptionValues=userOptionValues(personUserOptions),
         workTimeUserOptions=workTimeUserOptions,
@@ -2167,6 +2273,66 @@ def deleteCost(costId):
     return redirect(url_for("order", orderId=orderItem.id))
 
 
+def applyStandardPositionForm(position, form):
+    """Store description and gross prices of a standard position."""
+    position.description = form.get("description", "").strip()
+    position.amount = parseFormAmount(form.get("amount"))
+    position.saleAmount = parseFormAmount(form.get("saleAmount"))
+    position.discount = parseFormAmount(form.get("discount"))
+    position.manualFields = parseManualFields(form.get("manualFields"))
+
+
+@app.route("/standard_positions", methods=["GET", "POST"])
+@loginRequired
+def standardPositions():
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+
+    if request.method == "POST":
+        newPosition = StandardPosition()
+        applyStandardPositionForm(newPosition, request.form)
+        db.session.add(newPosition)
+        db.session.commit()
+        flash("Standardposition wurde angelegt.", "success")
+        return redirect(url_for("standardPositions"))
+
+    return render_template(
+        "standard_positions.html",
+        positions=StandardPosition.query.order_by(
+            db.func.lower(StandardPosition.description)
+        ).all(),
+    )
+
+
+@app.route("/standard_positions/<int:positionId>/edit", methods=["GET", "POST"])
+@loginRequired
+def editStandardPosition(positionId):
+    position = StandardPosition.query.get_or_404(positionId)
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+
+    if request.method == "POST":
+        applyStandardPositionForm(position, request.form)
+        db.session.commit()
+        flash("Standardposition wurde gespeichert.", "success")
+        return redirect(url_for("standardPositions"))
+
+    return render_template("edit_standard_position.html", position=position)
+
+
+@app.route("/standard_positions/<int:positionId>/delete", methods=["POST"])
+@loginRequired
+def deleteStandardPosition(positionId):
+    position = StandardPosition.query.get_or_404(positionId)
+    if not canModifyVehicleData():
+        return accessDeniedRedirect()
+
+    db.session.delete(position)
+    db.session.commit()
+    flash("Standardposition wurde gelöscht.", "success")
+    return redirect(url_for("standardPositions"))
+
+
 @app.route("/delete_time/<int:timeId>", methods=["POST"])
 @loginRequired
 def deleteTime(timeId):
@@ -2205,7 +2371,11 @@ def printOrder(orderId):
     orderItem = Order.query.get_or_404(orderId)
     if not canModifyVehicleData() or not canAccessOrder(orderItem):
         return accessDeniedRedirect()
-    buffer = buildOrderPdf(orderItem, orderTotals(orderItem))
+    hourlyRates = {}
+    for user in staffUsers():
+        for name in (user.displayName, user.email):
+            hourlyRates[name] = user.hourlyRate or 0
+    buffer = buildOrderPdf(orderItem, orderTotals(orderItem), hourlyRates)
     return send_file(
         buffer,
         as_attachment=True,
@@ -2251,6 +2421,14 @@ def parseInvoiceWorkers(form):
         if hoursValue > 0 or totalValue > 0:
             workers.append((name.strip(), hoursValue, totalValue))
     return workers
+
+
+def hourlyRateForPerson(person):
+    """Return the default hourly rate of the staff user with this display name."""
+    for user in staffUsers():
+        if person in (user.displayName, user.email):
+            return user.hourlyRate or 0
+    return 0
 
 
 def groupHoursByPerson(times):
@@ -2314,7 +2492,10 @@ def invoiceOrder(orderId):
         incomes=incomes,
         times=times,
         loggedHours=loggedHours,
-        workerGroups=groupHoursByPerson(times) or [("", 0)],
+        workerGroups=[
+            (person, hours, hourlyRateForPerson(person))
+            for person, hours in groupHoursByPerson(times) or [("", 0)]
+        ],
     )
 
 

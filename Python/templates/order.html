@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ order.title }} · Vehicle Manager{% endblock %}
-{% block head %}<script src="{{ url_for('static', filename='cost_markup.js') }}" defer></script>{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='cost_markup.js') }}" defer></script>
+<script src="{{ url_for('static', filename='standard_position_picker.js') }}" defer></script>{% endblock %}
 {% block content %}
 <div class="page-header">
     <div>
@@ -191,6 +192,22 @@
     <section class="card span-4">
         <h2>Position hinzufügen</h2>
         <form method="post">
+            {% if standardPositions %}
+            <div class="field">
+                <label for="standard_position">Standardposition</label>
+                <select id="standard_position" data-standard-position-picker>
+                    <option value="">– Manuell eingeben –</option>
+                    {% for position in standardPositions %}
+                        <option value="{{ position.id }}"
+                                data-description="{{ position.description }}"
+                                data-amount="{{ '%.2f'|format(position.amount) }}"
+                                data-sale-amount="{{ '%.2f'|format(position.saleAmount) }}"
+                                data-discount="{{ '%.2f'|format(position.discount) }}"
+                                data-manual="{{ position.manualFields or '{}' }}">{{ position.description }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
             <div class="field">
                 <label>Beschreibung</label>
                 <input type="text" name="description" required>

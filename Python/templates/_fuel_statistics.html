@@ -75,9 +75,16 @@
                         {% set interval = row.interval %}
                         <tr id="fuel-entry-{{ tank.id }}" class="{{ 'fuel-completed' if interval else '' }}">
                             <th scope="row"><time datetime="{{ tank.date.isoformat() }}">{{ tank.date.strftime('%d.%m.%Y') }}</time></th>
+                            {% set estimate = row.estimate %}
+                            {% if row.isUnknown %}
+                                <td class="number fuel-estimated">{% if estimate %}≈ {{ estimate.liters|fuelNumber(1) }}{% else %}?{% endif %}</td>
+                                <td class="number">{{ tank.mileage|fuelNumber(0) }}</td>
+                                <td class="number fuel-estimated">{% if estimate and estimate.price is not none %}≈ {{ estimate.price|fuelNumber(2) }}{% else %}?{% endif %}</td>
+                            {% else %}
                             <td class="number">{{ tank.liters|fuelNumber(3) }}</td>
                             <td class="number">{{ tank.mileage|fuelNumber(0) }}</td>
                             <td class="number">{{ tank.price|fuelNumber(2) }}</td>
+                            {% endif %}
                             <td class="fuel-status">
                                 {% if tank.isFullTank %}
                                     <span class="badge fuel-full">Voll</span>
@@ -85,6 +92,14 @@
                                     {% elif tank.mileage is none %}<span class="fuel-row-note">Ohne KM-Stand</span>{% endif %}
                                 {% else %}
                                     <span class="fuel-partial">Teilfüllung</span>
+                                {% endif %}
+                                {% if row.isUnknown %}
+                                    <span class="badge fuel-estimate-badge">Prognose</span>
+                                    {% if estimate %}
+                                        <span class="fuel-row-note">Wahrscheinlich ca. {{ estimate.liters|fuelNumber(1) }} l{% if estimate.price is not none %} für ca. {{ estimate.price|fuelNumber(2) }} €{% endif %}: {{ estimate.distance|fuelNumber(0) }} km seit dem letzten Startpunkt bei Ø {{ estimate.consumption|fuelNumber(1) }} l/100 km.</span>
+                                    {% else %}
+                                        <span class="fuel-row-note">Keine Prognose möglich: Es fehlt ein Intervall mit bekannten Mengen oder ein Kilometerstand.</span>
+                                    {% endif %}
                                 {% endif %}
                             </td>
                             <td class="number fuel-interval-start">{{ interval.liters|fuelNumber(3) if interval else '–' }}</td>

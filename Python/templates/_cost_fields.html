@@ -1,15 +1,25 @@
-{# Linked price fields of a position. Expects optional `cost` and `costFieldSpan`.
-   Fields with a name are stored; the others are derived in cost_markup.js. #}
+{# Linked price fields of a position. Expects optional `cost`, `costFieldSpan` and `costHideQuantity`.
+   Fields typed by the user are "manual" and stay fixed; the rest is derived in cost_markup.js.
+   Named fields are stored; the set of manual fields is stored as JSON in `manualFields`. #}
 {% set span = costFieldSpan or 'span-6' %}
 {% set ekGross = cost.amount if cost and cost.amount is not none else 0 %}
 {% set vkGross = cost.saleAmount if cost and cost.saleAmount is not none else 0 %}
 {% set discountValue = cost.discount if cost and cost.discount is not none else 0 %}
 {% set quantityValue = cost.quantity if cost and cost.quantity is not none else 1 %}
 <div class="grid" data-cost-calc data-vat="{{ vatRatePercent }}">
+    <input type="hidden" name="manualFields" value="{{ (cost.manualFields if cost and cost.manualFields else '{}') }}">
+    <div class="alert alert-warning span-12" data-conflict hidden></div>
+    <div class="hint span-12" style="margin-top: 0">Eingetragene Felder bleiben fest. Graue Felder werden automatisch berechnet; leere dein Feld, um es wieder automatisch rechnen zu lassen.</div>
+
+    {% if costHideQuantity %}
+    {# Standard positions have no quantity; the calculator still needs a fixed value of 1. #}
+    <input type="hidden" data-field="quantity" value="1">
+    {% else %}
     <div class="field span-12">
         <label>Menge</label>
-        <input type="text" inputmode="decimal" autocomplete="off" name="quantity" data-field="quantity" value="{{ '%g'|format(quantityValue) }}" required>
+        <input type="text" inputmode="decimal" autocomplete="off" name="quantity" data-field="quantity" value="{{ '%g'|format(quantityValue) }}">
     </div>
+    {% endif %}
 
     <div class="field {{ span }}">
         <label>EK ohne MwSt (€)</label>
@@ -17,7 +27,7 @@
     </div>
     <div class="field {{ span }}">
         <label>EK mit MwSt (€)</label>
-        <input type="text" inputmode="decimal" autocomplete="off" name="amount" data-field="ekGross" value="{{ '%.2f'|format(ekGross) }}" required>
+        <input type="text" inputmode="decimal" autocomplete="off" name="amount" data-field="ekGross" value="{{ '%.2f'|format(ekGross) }}">
     </div>
 
     <div class="field {{ span }}">
@@ -35,7 +45,7 @@
     </div>
     <div class="field {{ span }}">
         <label>VK mit MwSt (€)</label>
-        <input type="text" inputmode="decimal" autocomplete="off" name="saleAmount" data-field="vkGross" value="{{ '%.2f'|format(vkGross) }}" required>
+        <input type="text" inputmode="decimal" autocomplete="off" name="saleAmount" data-field="vkGross" value="{{ '%.2f'|format(vkGross) }}">
     </div>
 
     <div class="field {{ span }}">
@@ -49,6 +59,6 @@
 
     <div class="field span-12">
         <label>Preis mit MwSt (Menge × (VK ohne MwSt − Rabatt) + MwSt) (€)</label>
-        <input type="text" data-field="price" readonly tabindex="-1">
+        <input type="text" inputmode="decimal" autocomplete="off" data-field="price">
     </div>
 </div>

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Standardposition bearbeiten · Vehicle Manager{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='cost_markup.js') }}" defer></script>{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Standardposition bearbeiten</h1>
+        <p>{{ position.description }}</p>
+    </div>
+</div>
+<div class="card">
+    <form method="post">
+        <div class="field">
+            <label for="description">Beschreibung</label>
+            <input id="description" type="text" name="description" value="{{ position.description }}" required>
+        </div>
+        {% set cost = position %}
+        {% set costFieldSpan = 'span-3' %}
+        {% set costHideQuantity = true %}
+        {% include "_cost_fields.html" %}
+        <div class="actions" style="margin-top: 16px">
+            <button class="btn btn-primary" type="submit">Änderungen speichern</button>
+            <a class="btn btn-secondary" href="{{ url_for('standardPositions') }}">Abbrechen</a>
+        </div>
+    </form>
+</div>
+<div class="card">
+    <h2>Standardposition löschen</h2>
+    <p class="hint">Bereits angelegte Positionen in Aufträgen bleiben unverändert.</p>
+    <form method="post" action="{{ url_for('deleteStandardPosition', positionId=position.id) }}"
+          onsubmit="return confirm('Diese Standardposition endgültig löschen?')">
+        <button class="btn btn-danger" type="submit">Standardposition löschen</button>
+    </form>
+</div>
+{% endblock %}

@@ -108,6 +108,7 @@ document.addEventListener("DOMContentLoaded", () => {
             hoursInput.dispatchEvent(new Event("input"));
         });
     };
+    workerRows.forEach((row) => row.querySelector("[name='workerHours']").dispatchEvent(new Event("input")));
     timeBoxes.forEach((box) => box.addEventListener("change", syncWorkerHours));
     costBoxes.forEach((box) => box.addEventListener("change", updateTotal));
     incomeBoxes.forEach((box) => box.addEventListener("change", updateTotal));

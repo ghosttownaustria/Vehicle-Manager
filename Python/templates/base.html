@@ -335,6 +335,8 @@
             outline: 3px solid rgba(21, 94, 239, .13);
             border-color: var(--primary);
         }
+        input.is-auto { background: var(--surface-soft); color: var(--muted); }
+        input.is-conflict { border-color: var(--danger); background: var(--danger-soft); color: var(--text); }
         .checkbox-list {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -497,6 +499,12 @@
                class="{{ 'active' if request.endpoint in ['orders', 'order', 'addOrder', 'editOrder', 'editCost', 'editTime', 'editIncome'] else '' }}">
                 Aufträge
             </a>
+            {% if currentUser and currentUser.canModifyVehicles %}
+                <a href="{{ url_for('standardPositions') }}"
+                   class="{{ 'active' if request.endpoint in ['standardPositions', 'editStandardPosition'] else '' }}">
+                    Ersatzteile
+                </a>
+            {% endif %}
             {% if currentUser and currentUser.canManageUsers %}
                 <a href="{{ url_for('users') }}"
                    class="{{ 'active' if request.endpoint in ['users', 'editUser'] else '' }}">

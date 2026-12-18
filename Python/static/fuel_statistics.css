@@ -27,6 +27,8 @@
 .fuel-status { white-space: nowrap; }
 .fuel-full { color: var(--success); background: var(--success-soft); font-size: .72rem; padding: 3px 8px; }
 .fuel-partial { color: var(--muted); font-size: .78rem; }
+.fuel-estimate-badge { color: #175cd3; background: #eff4ff; font-size: .72rem; padding: 3px 8px; }
+.fuel-estimated { font-style: italic; color: #175cd3; }
 .fuel-row-note { display: block; margin-top: 3px; color: var(--muted); font-size: .7rem; }
 .fuel-entry-actions { display: flex; gap: 5px; align-items: center; }
 .fuel-entry-actions .btn { font-size: .73rem; padding: 5px 7px; }

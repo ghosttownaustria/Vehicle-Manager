@@ -5,7 +5,6 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='vehicle_tabs.css') }}">
 <script src="{{ url_for('static', filename='vehicle_tabs.js') }}" defer></script>
 <script src="{{ url_for('static', filename='cost_markup.js') }}" defer></script>
-<script src="{{ url_for('static', filename='standard_position_picker.js') }}" defer></script>
 {% endblock %}
 {% block mainclass %} locked{% endblock %}
 {% block content %}
@@ -325,22 +324,6 @@
     <form method="post">
         <div class="modal-head"><h2>Position hinzufügen</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
         <div class="modal-body">
-            {% if standardPositions %}
-            <div class="field">
-                <label for="standard_position">Standardposition</label>
-                <select id="standard_position" data-standard-position-picker>
-                    <option value="">– Manuell eingeben –</option>
-                    {% for position in standardPositions %}
-                        <option value="{{ position.id }}"
-                                data-description="{{ position.description }}"
-                                data-amount="{{ '%.2f'|format(position.amount) }}"
-                                data-sale-amount="{{ '%.2f'|format(position.saleAmount) }}"
-                                data-discount="{{ '%.2f'|format(position.discount) }}"
-                                data-manual="{{ position.manualFields or '{}' }}">{{ position.description }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            {% endif %}
             <div class="field">
                 <label>Beschreibung</label>
                 <input type="text" name="description" required>
@@ -383,7 +366,7 @@
                             <td><input type="checkbox" name="partId" value="{{ part.id }}" id="part-{{ part.id }}"></td>
                             <td><label for="part-{{ part.id }}">{{ part.description }}</label></td>
                             <td class="number">{{ part.saleAmount|currency }} €</td>
-                            <td class="number">{{ '%g'|format(part.stock) }}</td>
+                            <td class="number">{{ '%g'|format(part.stock) if part.stock >= 0 else '–' }}</td>
                             <td class="number"><input type="text" inputmode="decimal" name="quantity_{{ part.id }}" value="{{ '%g'|format(part.quantity) }}" aria-label="Menge {{ part.description }}" style="width: 80px"></td>
                             <td><input type="checkbox" name="outside_{{ part.id }}" aria-label="Außer Haus: {{ part.description }}"></td>
                         </tr>

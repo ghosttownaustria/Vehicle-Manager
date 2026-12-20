@@ -2498,9 +2498,6 @@ def order(orderId):
         ],
         servicePlanTaskGroups=groupServicePlanTasks(orderItem.servicePlanItems),
         attachableVehicles=attachableVehicles,
-        standardPositions=StandardPosition.query.order_by(
-            db.func.lower(StandardPosition.description)
-        ).all(),
         personUserOptions=personUserOptions,
         personUserOptionValues=userOptionValues(personUserOptions),
         workTimeUserOptions=workTimeUserOptions,
@@ -2689,66 +2686,6 @@ def deleteCost(costId):
     db.session.commit()
     flash("Position wurde gelöscht.", "success")
     return redirect(url_for("order", orderId=orderItem.id))
-
-
-def applyStandardPositionForm(position, form):
-    """Store description and gross prices of a standard position."""
-    position.description = form.get("description", "").strip()
-    position.amount = parseFormAmount(form.get("amount"))
-    position.saleAmount = parseFormAmount(form.get("saleAmount"))
-    position.discount = parseFormAmount(form.get("discount"))
-    position.manualFields = parseManualFields(form.get("manualFields"))
-
-
-@app.route("/standard_positions", methods=["GET", "POST"])
-@loginRequired
-def standardPositions():
-    if not canModifyVehicleData():
-        return accessDeniedRedirect()
-
-    if request.method == "POST":
-        newPosition = StandardPosition()
-        applyStandardPositionForm(newPosition, request.form)
-        db.session.add(newPosition)
-        db.session.commit()
-        flash("Standardposition wurde angelegt.", "success")
-        return redirect(url_for("standardPositions"))
-
-    return render_template(
-        "standard_positions.html",
-        positions=StandardPosition.query.order_by(
-            db.func.lower(StandardPosition.description)
-        ).all(),
-    )
-
-
-@app.route("/standard_positions/<int:positionId>/edit", methods=["GET", "POST"])
-@loginRequired
-def editStandardPosition(positionId):
-    position = StandardPosition.query.get_or_404(positionId)
-    if not canModifyVehicleData():
-        return accessDeniedRedirect()
-
-    if request.method == "POST":
-        applyStandardPositionForm(position, request.form)
-        db.session.commit()
-        flash("Standardposition wurde gespeichert.", "success")
-        return redirect(url_for("standardPositions"))
-
-    return render_template("edit_standard_position.html", position=position)
-
-
-@app.route("/standard_positions/<int:positionId>/delete", methods=["POST"])
-@loginRequired
-def deleteStandardPosition(positionId):
-    position = StandardPosition.query.get_or_404(positionId)
-    if not canModifyVehicleData():
-        return accessDeniedRedirect()
-
-    db.session.delete(position)
-    db.session.commit()
-    flash("Standardposition wurde gelöscht.", "success")
-    return redirect(url_for("standardPositions"))
 
 
 @app.route("/delete_time/<int:timeId>", methods=["POST"])
@@ -2941,14 +2878,32 @@ def invoiceOrder(orderId):
     )
 
 
+UNTRACKED_STOCK = -1
+
+
+def parseStockInput(value):
+    """A stock count, or UNTRACKED_STOCK for "-" or any negative number (flat-rate service)."""
+    text = (value or "").strip()
+    if text in ("-", "\u2212", "\u2013"):
+        return UNTRACKED_STOCK
+    stock = parseFormAmount(text)
+    if not stock < float("inf") or stock != stock:
+        raise ValueError(text)
+    return UNTRACKED_STOCK if stock < 0 else stock
+
+
 def saveSparePart(part, message):
     part.description = request.form.get("description", "").strip()
     try:
         applyCostForm(part, request.form)
+        stockInput = request.form.get("stock", "")
         if part.id is None:
-            part.stock = parseFormAmount(request.form.get("stock"))
-            if not 0 <= part.stock < float("inf"):
-                raise ValueError(part.stock)
+            part.stock = parseStockInput(stockInput)
+        elif stockInput.strip():
+            # Tracked stock is only changed by bookings; editing just switches tracking on or off.
+            newStock = parseStockInput(stockInput)
+            if newStock == UNTRACKED_STOCK or part.stock == UNTRACKED_STOCK:
+                part.stock = newStock
     except ValueError:
         part.description = ""
     if not part.description:
@@ -2984,12 +2939,17 @@ def editSparePart(partId):
 
 
 def changeStock(partId, delta, allowNegative=True):
-    """Add delta in one SQL statement; returns False if nothing was booked."""
+    """Add delta in one SQL statement; returns False if nothing was booked.
+
+    Parts without stock tracking accept every booking and stay untouched.
+    """
     newStock = db.func.round(SparePart.stock + delta, 3)
-    query = SparePart.query.filter(SparePart.id == partId)
+    query = SparePart.query.filter(SparePart.id == partId, SparePart.stock >= 0)
     if not allowNegative:
         query = query.filter(newStock >= 0)
-    return query.update({SparePart.stock: newStock}, synchronize_session="fetch") == 1
+    if query.update({SparePart.stock: newStock}, synchronize_session="fetch") == 1:
+        return True
+    return SparePart.query.filter(SparePart.id == partId, SparePart.stock < 0).count() == 1
 
 
 @app.route("/spare_parts/<int:partId>/stock", methods=["POST"])
@@ -3003,7 +2963,9 @@ def bookSparePartStock(partId):
     except ValueError:
         amount = 0
     direction = {"in": 1, "out": -1}.get(request.form.get("direction"))
-    if not direction or not 0 < amount < float("inf"):
+    if part.stock < 0:
+        flash("Dieses Teil ist nicht lagergeführt.", "danger")
+    elif not direction or not 0 < amount < float("inf"):
         flash("Bitte eine Anzahl größer als 0 angeben.", "danger")
     elif not changeStock(part.id, direction * amount, allowNegative=direction > 0):
         flash("So viele sind nicht auf Lager.", "danger")

@@ -61,6 +61,23 @@ class SparePartTests(unittest.TestCase):
         self.client.post(f"/spare_parts/{self.part.id}/edit", data={"description": "Filter", "stock": "99"})
         self.assertEqual(self.stock(), 3)
 
+    def test_untracked_part_ignores_stock(self):
+        self.client.post(f"/spare_parts/{self.part.id}/edit", data={"description": "Filter", "stock": "-"})
+        self.assertEqual(self.stock(), -1)
+        self.assertEqual(self.book("5", "in"), -1)
+        self.add("3")
+        self.assertEqual((Cost.query.one().quantity, self.stock()), (3, -1))
+        self.client.post(f"/delete_cost/{Cost.query.one().id}")
+        self.assertEqual(self.stock(), -1)
+        self.assertNotIn("stock-part-", self.client.get("/spare_parts").get_data(as_text=True))
+        self.client.post(f"/spare_parts/{self.part.id}/edit", data={"description": "Filter", "stock": "4"})
+        self.assertEqual(self.stock(), 4)
+
+    def test_part_can_be_created_untracked(self):
+        self.client.post("/spare_parts", data={"description": "Reifenwechsel", "stock": "-1",
+                                                "amount": "0", "saleAmount": "30"})
+        self.assertEqual(SparePart.query.filter_by(description="Reifenwechsel").one().stock, -1)
+
     def test_order_positions_follow_stock(self):
         self.book("5", "in")
         self.add("3")

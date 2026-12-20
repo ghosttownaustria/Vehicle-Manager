@@ -732,9 +732,6 @@
         <a href="{{ url_for('spareParts') }}" class="{{ 'active' if request.endpoint == 'spareParts' else '' }}">
             {{ icon('wrench') }} Ersatzteile
         </a>
-        <a href="{{ url_for('standardPositions') }}" class="{{ 'active' if request.endpoint in ['standardPositions', 'editStandardPosition'] else '' }}">
-            {{ icon('clip') }} Standardpositionen
-        </a>
         <a href="{{ url_for('invoices') }}" class="{{ 'active' if request.endpoint == 'invoices' else '' }}">
             {{ icon('clip') }} Rechnungen
         </a>

@@ -41,7 +41,7 @@
             <button type="button" class="btn btn-secondary" data-modal-open="clock-dialog">Zeiterfassung</button>
             <a class="btn btn-secondary" href="{{ url_for('addVehicle') }}">+ Fahrzeug hinzufügen</a>
             <button type="button" class="btn btn-secondary" data-modal-open="new-order-dialog">+ Auftrag anlegen</button>
-            <a class="btn btn-secondary" href="{{ url_for('spareParts', open='dialog-part') }}">+ Ersatzteil hinzufügen</a>
+            <a class="btn btn-secondary" href="{{ url_for('spareParts') }}">+ Ersatzteil hinzufügen</a>
             {% if currentUser.canManageUsers %}
                 <a class="btn btn-secondary" href="{{ url_for('users', open='create-user') }}">+ Benutzer anlegen</a>
             {% endif %}

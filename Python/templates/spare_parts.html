@@ -2,38 +2,58 @@
 {% from "_filter_box.html" import filterBox %}
 {% block title %}Ersatzteile · Vehicle Manager{% endblock %}
 {% block head %}<script src="{{ url_for('static', filename='cost_markup.js') }}" defer></script>{% endblock %}
-{% block mainclass %} locked{% endblock %}
 {% block content %}
 <div class="page-header">
-    <h1>Ersatzteile</h1>
-    <div class="actions"><button type="button" class="btn btn-primary" data-modal-open="dialog-part">Ersatzteil hinzufügen</button></div>
+    <div>
+        <h1>Ersatzteile</h1>
+        <p>Teile mit Bestand und Preisen. Im Auftrag wählst du sie aus und gibst nur noch die Menge ein.</p>
+    </div>
 </div>
 <div class="strip strip-filter">
     {{ filterBox("Ersatzteile") }}
 </div>
 
-<div class="card tablecard fill">
-    {% if parts %}
-        <table>
-            <thead><tr><th>Beschreibung</th><th class="number">Auf Lager</th><th class="number">Menge</th><th class="number">EK</th><th class="number">VK</th><th class="number">Rabatt (netto)</th><th></th></tr></thead>
-            <tbody>
-            {% for part in parts %}
-                <tr>
-                    <td>{{ part.description }}</td>
-                    <td class="number">{{ '%g'|format(part.stock) }}</td>
-                    <td class="number">{{ '%g'|format(part.quantity) }}</td>
-                    <td class="number">{{ part.amount|currency }} €</td>
-                    <td class="number">{{ part.saleAmount|currency }} €</td>
-                    <td class="number">{{ ([part.discount, 0]|max)|currency }} €</td>
-                    <td class="number" style="white-space: nowrap"><button type="button" class="btn btn-secondary btn-sm" data-modal-open="stock-part-{{ part.id }}" title="Bestand buchen" aria-label="Bestand buchen für {{ part.description }}">+/−</button> <button type="button" class="btn btn-secondary btn-sm" data-modal-open="edit-part-{{ part.id }}">Bearbeiten</button></td>
-                </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    {% else %}<div class="empty">Noch keine Ersatzteile angelegt.</div>{% endif %}
+<div class="grid">
+    <section class="card span-4">
+        <h2>Ersatzteil anlegen</h2>
+        <form method="post">
+            <div class="field"><label for="description">Beschreibung</label><input id="description" type="text" name="description" maxlength="200" required></div>
+            <div class="field"><label for="stock">Auf Lager (Anzahl)</label><input id="stock" type="text" inputmode="decimal" autocomplete="off" name="stock" value="0"><small>„-“ oder -1: nicht lagergeführt (z. B. Pauschale)</small></div>
+            {% set cost = none %}
+            {% set costFieldSpan = 'span-6' %}
+            {% set costHideQuantity = true %}
+            {% include "_cost_fields.html" %}
+            <div style="margin-top: 16px"><button class="btn btn-primary" type="submit">Speichern</button></div>
+        </form>
+    </section>
+
+    <section class="card tablecard span-8">
+        <div class="card-header"><h2>Gespeicherte Ersatzteile</h2><strong>{{ parts|length }}</strong></div>
+        {% if parts %}
+        <div class="table-wrap">
+            <table style="table-layout: fixed; width: 100%">
+                <colgroup><col><col style="width: 112px"><col style="width: 112px"><col style="width: 112px"><col style="width: 112px"><col style="width: 112px"><col style="width: 150px"></colgroup>
+                <thead><tr><th>Beschreibung</th><th class="number">Auf Lager</th><th class="number">EK</th><th class="number">VK</th><th class="number">Rabatt (netto)</th><th class="number">Preis mit MwSt</th><th></th></tr></thead>
+                <tbody>
+                {% for part in parts %}
+                    <tr>
+                        <td>{{ part.description }}</td>
+                        <td class="number">{{ '%g'|format(part.stock) if part.stock >= 0 else '–' }}</td>
+                        <td class="number">{{ part.amount|currency }} €</td>
+                        <td class="number">{{ part.saleAmount|currency }} €</td>
+                        <td class="number">{{ ([part.discount, 0]|max)|currency }} €</td>
+                        <td class="number"><strong>{{ (part.saleAmount - ([part.discount, 0]|max) * (1 + vatRatePercent / 100))|currency }} €</strong></td>
+                        <td class="number" style="white-space: nowrap">{% if part.stock >= 0 %}<button type="button" class="btn btn-secondary btn-sm" data-modal-open="stock-part-{{ part.id }}" title="Bestand buchen" aria-label="Bestand buchen für {{ part.description }}">+/−</button> {% endif %}<button type="button" class="btn btn-secondary btn-sm" data-modal-open="edit-part-{{ part.id }}">Bearbeiten</button></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}<div class="empty">Noch keine Ersatzteile angelegt.</div>{% endif %}
+    </section>
 </div>
 
-{% for part in parts %}
+{% for part in parts if part.stock >= 0 %}
 <dialog class="modal" id="stock-part-{{ part.id }}" aria-label="Bestand buchen">
     <form method="post" action="{{ url_for('bookSparePartStock', partId=part.id) }}">
         <div class="modal-head"><h2>Bestand buchen</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
@@ -48,24 +68,23 @@
 </dialog>
 {% endfor %}
 
-{% for cost in [none] + parts %}
-{% set dialogId = 'edit-part-' ~ cost.id if cost else 'dialog-part' %}
-{% set title = 'Ersatzteil bearbeiten' if cost else 'Ersatzteil hinzufügen' %}
-<dialog class="modal" id="{{ dialogId }}" aria-label="{{ title }}">
-    <form method="post" action="{{ url_for('editSparePart', partId=cost.id) if cost else url_for('spareParts') }}">
-        <div class="modal-head"><h2>{{ title }}</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
+{% for cost in parts %}
+<dialog class="modal" id="edit-part-{{ cost.id }}" aria-label="Ersatzteil bearbeiten">
+    <form method="post" action="{{ url_for('editSparePart', partId=cost.id) }}">
+        <div class="modal-head"><h2>Ersatzteil bearbeiten</h2><button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button></div>
         <div class="modal-body">
-            <div class="field"><label>Beschreibung</label><input type="text" name="description" maxlength="200" value="{{ cost.description if cost else '' }}" required></div>
-            {% if not cost %}<div class="field"><label>Auf Lager (Anzahl)</label><input type="text" inputmode="decimal" autocomplete="off" name="stock" value="0"></div>{% endif %}
+            <div class="field"><label>Beschreibung</label><input type="text" name="description" maxlength="200" value="{{ cost.description }}" required></div>
+            <div class="field"><label>Lagerführung</label><input type="text" inputmode="decimal" autocomplete="off" name="stock" value="{{ '-' if cost.stock < 0 else '' }}" placeholder="Bestand über +/− buchen"><small>„-“ oder -1: nicht lagergeführt (z. B. Pauschale). Zahl eingeben, um die Lagerführung wieder zu starten.</small></div>
             {% set costFieldSpan = 'span-6' %}
+            {% set costHideQuantity = true %}
             <div class="field">{% include "_cost_fields.html" %}</div>
         </div>
         <div class="modal-foot">
-            {% if cost %}<button class="btn btn-danger" type="submit" form="delete-part-{{ cost.id }}">Löschen</button>{% endif %}
+            <button class="btn btn-danger" type="submit" form="delete-part-{{ cost.id }}">Löschen</button>
             <span class="spacer"></span><button type="button" class="btn btn-secondary" data-modal-close>Abbrechen</button><button class="btn btn-secondary" type="submit">Speichern</button>
         </div>
     </form>
 </dialog>
-{% if cost %}<form id="delete-part-{{ cost.id }}" method="post" action="{{ url_for('deleteSparePart', partId=cost.id) }}" onsubmit="return confirm('Dieses Ersatzteil endgültig löschen?')"></form>{% endif %}
+<form id="delete-part-{{ cost.id }}" method="post" action="{{ url_for('deleteSparePart', partId=cost.id) }}" onsubmit="return confirm('Dieses Ersatzteil endgültig löschen?')"></form>
 {% endfor %}
 {% endblock %}
